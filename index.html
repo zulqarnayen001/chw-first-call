@@ -1,0 +1,1721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
+<title>The First Call · a sample screening call module</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* The First Call - sample module. Stage 1280 x 720 (Storyline 16:9), scaled to fit like the Storyline player.
+   Adapted from Zulqar's earlier scenario prototypes (same layout system: scene first, HUD on top, voice box bottom left,
+   choices bottom right, feedback placed per picture). Type: body 24 px or more, nothing under 20 px, for a stage shown small.
+   Palette: neutral and calm, no client branding. Lexend, a typeface designed for reading ease, with system fallbacks. */
+:root {
+  --ink: #13263A;          /* text on white: 14:1 */
+  --ink-2: #44546A;        /* secondary text on white: 7.6:1 */
+  --navy: #0F2236;
+  --teal: #0B6B6B;         /* buttons with white text: 6.3:1 */
+  --teal-hi: #2FB5A8;      /* accents on dark */
+  --teal-soft: #DDF1EE;
+  --amber: #F2A33A;        /* urgent, the date that can't wait */
+  --amber-ink: #8A5300;    /* 6.0:1 on white */
+  --paper: #FBF7F0;
+  --mist: #F1F3F5;
+  --line: #D8DDE3;
+  --ok: #1E7A4C;  --ok-bg: #E6F4EC;
+  --near: #8A5300; --near-bg: #FFF2D9;
+  --try: #A63A1E; --try-bg: #FBE9E3;     /* 6.3:1 */
+  --gold: #E0A526; --silver: #A9B4BF;
+  --glass: rgba(10, 24, 38, .9);
+  --shadow: 0 12px 34px rgba(10, 18, 30, .28), 0 2px 8px rgba(10, 18, 30, .16);
+  --font: "Lexend", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; background: #0B1118; overflow: hidden; overscroll-behavior: none; }
+body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+img { -webkit-user-drag: none; user-select: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- stage and camera ---------- */
+#stage { position: fixed; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: 50% 50%; overflow: hidden; overflow: clip; background: #141B24; }
+#cam { position: absolute; inset: 0; overflow: hidden; overflow: clip; }
+#cam img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
+#cam img.on { opacity: 1; }
+#flash { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3; }
+#cam::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; background: linear-gradient(to bottom, rgba(8,18,30,.55) 0, rgba(8,18,30,0) 130px); }
+#stage.film #cam::after { opacity: 0; }
+
+/* letterbox for the opening film */
+.bar { position: absolute; left: 0; right: 0; height: 64px; background: #000; z-index: 28; transition: transform .7s cubic-bezier(.6,0,.2,1); pointer-events: none; }
+.bar.t { top: 0; transform: translateY(-100%); }
+.bar.b { bottom: 60px; transform: translateY(100%); }
+#stage.noplayer .bar.b { bottom: 0; }
+#stage.film .bar { transform: none; }
+#skip { position: absolute; right: 24px; top: 8px; z-index: 46; display: none; }
+#stage.film #skip { display: inline-flex; }
+
+.scene-card::before { content: ""; position: absolute; left: -72px; top: -150px; width: 900px; height: 560px; background: radial-gradient(ellipse at 20% 40%, rgba(6,12,20,.72), rgba(6,12,20,0) 70%); z-index: -1; }
+.scene-card { position: absolute; left: 72px; top: 150px; z-index: 27; color: #fff; pointer-events: none; animation: card 3s ease forwards; }
+.scene-card .n { font: 600 24px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+.scene-card h2 { font: 700 70px/1.04 var(--font); margin: 10px 0 0; text-shadow: 0 3px 22px rgba(0,0,0,.7); letter-spacing: -.01em; }
+.scene-card .k { font: 400 28px/1.3 var(--font); margin-top: 12px; text-shadow: 0 2px 12px rgba(0,0,0,.7); }
+@keyframes card { 0% { opacity: 0; transform: translateY(14px); } 14% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- top HUD ---------- */
+#top { position: absolute; left: 0; right: 0; top: 0; height: 70px; z-index: 30; display: flex; align-items: center; gap: 16px; padding: 0 20px; color: #fff; transition: opacity .5s, transform .5s; }
+#stage.film #top { opacity: 0; transform: translateY(-20px); pointer-events: none; }
+#modTitle { display: flex; align-items: center; gap: 10px; font: 600 23px/1 var(--font); text-shadow: 0 1px 8px rgba(0,0,0,.5); white-space: nowrap; }
+.tagS { font: 600 20px/1 var(--font); background: var(--amber); color: #1B1405; border-radius: 8px; padding: 5px 9px; text-shadow: none; }
+#parts { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; }
+#parts .st { position: relative; height: 44px; padding: 0 24px 0 28px; display: flex; align-items: center; gap: 8px; font: 600 20px/1 var(--font); color: rgba(255,255,255,.92);
+  background: rgba(8,20,34,.66); clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 0 100%, 15px 50%); }
+#parts .st:first-child { clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 0 100%); padding-left: 18px; border-radius: 8px 0 0 8px; }
+#parts .st .ck { display: none; width: 20px; height: 20px; }
+#parts .st.on { background: var(--teal-hi); color: #062221; }
+#parts .st.done { background: rgba(47,181,168,.36); }
+#parts .st.done .ck { display: block; }
+#parts .st.on { animation: phase .6s ease both; }
+@keyframes phase { from { filter: brightness(1.5); } to { filter: none; } }
+#topRight { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+#medals { display: flex; gap: 6px; }
+#medals i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.4); animation: pop .4s cubic-bezier(.2,1.5,.4,1) both; }
+#medals i svg { width: 20px; height: 20px; }
+#medals i.gold { background: radial-gradient(circle at 35% 30%, #FFE9A6, var(--gold) 60%, #B07A10); color: #5A3D00; }
+#medals i.silver { background: radial-gradient(circle at 35% 30%, #FFFFFF, var(--silver) 60%, #75818D); color: #2C3640; }
+.tbtn { width: 50px; height: 50px; border-radius: 50%; border: 0; cursor: pointer; background: rgba(8,20,34,.66); color: #fff; display: grid; place-items: center; }
+.tbtn:hover { background: rgba(8,20,34,.9); }
+.tbtn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tbtn svg { width: 26px; height: 26px; }
+
+/* the call indicator: you're on the phone (it counts up; nothing here times you out) */
+#callHud { position: absolute; left: 20px; top: 78px; z-index: 29; display: none; align-items: center; gap: 10px; background: rgba(8,20,34,.78); color: #fff;
+  border-radius: 999px; padding: 9px 16px 9px 12px; font: 500 20px/1 var(--font); }
+#callHud.on { display: inline-flex; animation: rise .3s ease both; }
+#callHud .dot { width: 14px; height: 14px; border-radius: 50%; background: #3DDC84; box-shadow: 0 0 0 0 rgba(61,220,132,.7); animation: live 1.8s ease-out infinite; }
+#callHud .tm { font-variant-numeric: tabular-nums; opacity: .85; }
+@keyframes live { 0% { box-shadow: 0 0 0 0 rgba(61,220,132,.6); } 100% { box-shadow: 0 0 0 12px rgba(61,220,132,0); } }
+
+/* ---------- speech bubbles (people in the scene) ---------- */
+#bubbles { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+.bubble { position: absolute; max-width: 480px; background: #fff; color: var(--ink); border-radius: 20px; padding: 13px 20px 16px;
+  box-shadow: var(--shadow); font: 400 25px/1.38 var(--font); animation: rise .28s ease both; }
+.bubble .who { display: block; font: 600 20px/1 var(--font); letter-spacing: .04em; color: var(--teal); margin-bottom: 7px; }
+.bubble::after { content: ""; position: absolute; width: 20px; height: 20px; background: #fff; transform: rotate(45deg); }
+.bubble.tail-b::after { left: 36px; bottom: -9px; }
+.bubble.tail-br::after { right: 36px; bottom: -9px; }
+.bubble.tail-l::after { left: -9px; top: 28px; }
+.bubble.tail-r::after { right: -9px; top: 28px; }
+.bubble.phone { border-left: 7px solid var(--teal-hi); }
+.bubble.phone .who::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 7px; vertical-align: -2px;
+  background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z'/%3E%3C/svg%3E") center/contain no-repeat; }
+.bubble.device { background: #101820; color: #fff; border-left: 7px solid var(--amber); font-weight: 400; }
+.bubble.device .who { color: var(--amber); }
+.bubble.device::after { display: none; }
+.bubble.mentor .who { color: #7A2E3B; }
+
+/* ---------- the voice box: narrator, your own lines, questions (bottom left) ---------- */
+#say { position: absolute; left: 24px; bottom: 80px; width: 700px; z-index: 24; display: none;
+  background: var(--glass); color: #fff; border-radius: 18px; padding: 16px 24px 18px; box-shadow: var(--shadow); border-left: 8px solid var(--teal-hi); }
+#say.on { display: block; animation: rise .28s ease both; }
+#say p { margin: 0; font: 400 25px/1.44 var(--font); }
+#say .who { display: block; font: 600 20px/1 var(--font); letter-spacing: .04em; color: var(--teal-hi); margin-bottom: 8px; }
+#say.you { border-left-color: var(--amber); } #say.you .who { color: var(--amber); }
+#say.ask p { font: 600 29px/1.26 var(--font); }
+#say.denise { border-left-color: #E58A9A; } #say.denise .who { color: #F2A8B5; }
+#stage.film #say { z-index: 29; left: 50%; transform: translateX(-50%); width: 1000px; bottom: 72px; text-align: center; border-left: 0; background: rgba(0,0,0,.74); padding: 14px 28px 16px; }
+#stage.film #say.on { animation: fade .3s ease both; }
+#stage.film #say p { font-size: 27px; }
+
+/* ---------- the dock: what you say or do (bottom right) ---------- */
+#dock { position: absolute; right: 24px; bottom: 80px; width: 520px; z-index: 25; display: none; }
+#dock.on { display: block; animation: rise .3s ease both; }
+#dock .head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px 4px; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.8); outline: none; font: 600 21px/1 var(--font); }
+#dock .cards { display: grid; gap: 12px; }
+.card-btn { position: relative; width: 100%; min-height: 66px; display: flex; align-items: center; gap: 14px; text-align: left; cursor: pointer;
+  border: 3px solid transparent; background: #fff; border-radius: 22px; padding: 12px 18px 12px 12px; box-shadow: var(--shadow);
+  font: 400 24px/1.3 var(--font); transition: border-color .15s, background .15s; }
+.card-btn .ic { flex: 0 0 40px; height: 40px; border-radius: 50%; background: var(--teal-soft); color: var(--teal); display: grid; place-items: center; font: 700 20px/1 var(--font); }
+.card-btn .ic svg { width: 22px; height: 22px; }
+/* decisions: the question above a row of three choices along the bottom */
+#dock.row { left: 24px; right: 24px; width: auto; }
+#dock.row .head { display: inline-block; margin: 0 0 12px; background: var(--glass); color: #fff; text-shadow: none; border-radius: 14px; padding: 12px 20px;
+  font: 600 28px/1.25 var(--font); border-left: 8px solid var(--amber); box-shadow: var(--shadow); max-width: 100%; }
+#dock.row .cards { grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+#dock.row .card-btn { align-items: flex-start; min-height: 0; padding: 12px 16px 14px 12px; }
+#dock.row .card-btn .ic { flex-basis: 36px; height: 36px; font-size: 19px; }
+/* what you SAY looks like dialogue: a speech bubble with a tail */
+.card-btn.say { border-radius: 22px 22px 22px 6px; }
+.card-btn.say::after { content: ""; position: absolute; left: -2px; bottom: -11px; width: 22px; height: 16px; background: #fff; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.card-btn.say .lbl::before { content: "“"; } .card-btn.say .lbl::after { content: "”"; }
+/* what you DO looks like an action: a solid card with an icon */
+.card-btn.do { border-radius: 12px; background: #EAF0F6; border-color: #B7C6D6; }
+.card-btn.do .ic { border-radius: 10px; background: var(--navy); color: #fff; }
+.card-btn:hover { border-color: var(--teal); }
+.card-btn:focus-visible { outline: 4px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 8px var(--navy); }
+.card-btn[disabled] { cursor: default; }
+.card-btn.picked { background: #E7EAEE; color: var(--ink-2); border-color: transparent; }
+.card-btn.picked::after { background: #E7EAEE; }
+.card-btn.picked .ic { background: #CDD3DA; color: var(--ink-2); }
+.card-btn.picked .lbl { text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: rgba(68,84,106,.6); }
+.card-btn.chosen { border-color: var(--teal-hi); }
+
+/* ---------- feedback card: Denise, placed per picture so it never covers a face ---------- */
+#toast { position: absolute; z-index: 32; display: none; width: 600px; left: 22px; top: 130px;
+  background: #fff; border-radius: 20px; box-shadow: var(--shadow); padding: 16px 22px 18px 16px; gap: 16px; align-items: flex-start; }
+#toast.on { display: flex; animation: drop2 .32s cubic-bezier(.2,1.2,.4,1) both; }
+#toast[data-at="tr"] { left: auto; right: 22px; top: 82px; }
+#toast[data-at="tl"] { left: 22px; top: 130px; }
+#toast[data-at="bl"] { left: 22px; top: auto; bottom: 80px; }
+#toast[data-at="br"] { left: auto; right: 22px; top: auto; bottom: 80px; }
+#toast[data-at="tc"] { left: 50%; margin-left: -300px; top: 82px; }
+#toast[data-at="mr"] { left: auto; right: 22px; top: 210px; width: 560px; }
+#toast[data-at="ml"] { left: 22px; top: 210px; width: 560px; }
+#toast .av { flex: 0 0 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--mist); border: 3px solid #fff; box-shadow: 0 0 0 3px var(--line); }
+#toast .av img { width: 100%; height: 100%; object-fit: cover; }
+#toast b { display: block; font: 600 22px/1.15 var(--font); margin-bottom: 6px; }
+#toast b small { font-weight: 400; color: var(--ink-2); font-size: 20px; margin-left: 6px; }
+#toast p { margin: 0; font: 400 24px/1.4 var(--font); color: var(--ink); }
+#toast.ok { border-top: 7px solid var(--ok); } #toast.ok b { color: var(--ok); }
+#toast.near { border-top: 7px solid var(--amber); } #toast.near b { color: var(--near); }
+#toast.try { border-top: 7px solid var(--try); } #toast.try b { color: var(--try); }
+#toast.hint { border-top: 7px solid var(--teal-hi); } #toast.hint b { color: var(--teal); }
+@keyframes drop2 { from { opacity: 0; translate: 0 -12px; } to { opacity: 1; translate: 0 0; } }
+
+/* ---------- buttons ---------- */
+.btn { border: 0; border-radius: 14px; padding: 0 28px; min-height: 60px; cursor: pointer; background: var(--teal); color: #fff;
+  font: 600 24px/1 var(--font); display: inline-flex; align-items: center; gap: 12px; box-shadow: 0 6px 18px rgba(11,107,107,.38); }
+.btn:hover { background: #095656; }
+.btn:focus-visible { outline: 4px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 9px var(--navy); }
+.btn svg { width: 24px; height: 24px; }
+.btn.ghost { background: #fff; color: var(--ink); border: 3px solid var(--line); box-shadow: none; }
+.btn.ghost:hover { border-color: var(--ink); }
+.btn.dark { background: rgba(8,20,34,.74); color: #fff; box-shadow: none; min-height: 48px; font-size: 20px; padding: 0 20px; border: 2px solid rgba(255,255,255,.75); }
+.btn.dark:hover { background: rgba(8,20,34,.94); }
+.btn.big { min-height: 72px; font-size: 28px; padding: 0 36px; }
+.btn.amber { background: var(--amber); color: #1B1405; box-shadow: 0 6px 18px rgba(242,163,58,.4); }
+.btn.amber:hover { background: #E59322; }
+.btn.nudge { animation: nudge 1.6s ease-in-out infinite; }
+#next { position: absolute; right: 24px; bottom: 80px; z-index: 26; display: none; }
+#next.on { display: inline-flex; animation: nextIn .7s cubic-bezier(.2,1.4,.4,1) both; }
+#next.on.nudge { animation: nextIn .7s cubic-bezier(.2,1.4,.4,1) both, nudge 1.5s ease-in-out .7s infinite; }
+#next.on::after { content: ""; position: absolute; inset: -6px; border-radius: 18px; border: 3px solid rgba(47,181,168,.9); animation: ringOut 1.2s ease-out .25s 2 both; pointer-events: none; }
+#next.retry { background: var(--amber); color: #1B1405; }
+#next span { position: relative; }
+@keyframes nextIn { 0% { opacity: 0; transform: translateY(26px) scale(.86); } 60% { opacity: 1; transform: translateY(-4px) scale(1.06); } 100% { transform: none; } }
+@keyframes ringOut { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+
+/* ---------- a medal for each moment done well ---------- */
+.medal { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 45; display: grid; justify-items: center; gap: 12px; pointer-events: none; animation: medalIn .55s cubic-bezier(.2,1.5,.4,1) both; }
+.medal .disc { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; box-shadow: var(--shadow), inset 0 -6px 0 rgba(0,0,0,.12); }
+.medal .disc svg { width: 64px; height: 64px; }
+.medal.gold .disc { background: radial-gradient(circle at 35% 30%, #FFF0BE, var(--gold) 58%, #A8720C); color: #5A3D00; }
+.medal.silver .disc { background: radial-gradient(circle at 35% 30%, #FFFFFF, var(--silver) 58%, #6E7A86); color: #2C3640; }
+.medal .m-sub { background: rgba(255,255,255,.97); color: var(--ink); border-radius: 999px; padding: 10px 24px; font: 600 26px/1.15 var(--font); box-shadow: var(--shadow); text-align: center; }
+.medal .m-sub small { display: block; font: 400 20px/1.2 var(--font); color: var(--ink-2); margin-top: 3px; }
+.medal::before { content: ""; position: absolute; left: 50%; top: 66px; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 6px solid rgba(255,255,255,.9); animation: burst .9s ease-out both; }
+@keyframes medalIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes burst { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(3.2); } }
+
+/* a "do" action plays as a tag in the scene */
+.act-tag { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 22; display: flex; gap: 12px; align-items: center; background: var(--navy); color: #fff;
+  border-radius: 14px; padding: 16px 24px; font: 500 25px/1.2 var(--font); box-shadow: var(--shadow); animation: pop .3s ease both; }
+.act-tag svg { width: 30px; height: 30px; color: var(--teal-hi); }
+.later { position: absolute; left: 20px; top: 78px; z-index: 33; background: rgba(0,0,0,.78); color: #fff; border-radius: 999px; padding: 10px 24px; font: 600 24px/1 var(--font); letter-spacing: .02em; animation: fade .4s ease both; }
+
+/* ---------- full overlays ---------- */
+#overlays, #menuLayer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+#menuLayer { z-index: 60; }
+#overlays > *, #menuLayer > * { pointer-events: auto; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,16,26,.6); animation: fade .35s ease both; }
+/* overlays inside a part stop at the top bar and the player bar, so the menu, pause, captions and volume always work */
+#stage:not(.noplayer) #overlays > .overlay { top: 70px; bottom: 60px; }
+/* a card never runs past the top bar or the player bar: long content scrolls inside it */
+#stage:not(.noplayer) #overlays > .overlay > .card { max-height: calc(100% - 12px); overflow: auto; overscroll-behavior: contain; }
+/* the quiz result: only the review list scrolls, so "Try the check again" is never below the fold */
+#stage:not(.noplayer) #overlays > .overlay.quiz > .card { display: flex; flex-direction: column; overflow: hidden; }
+.quiz .card > * { flex: none; }
+.quiz .card > .review { flex: 1 1 auto; min-height: 96px; max-height: none; }
+.quiz .ringS { width: 118px; height: 118px; flex-basis: 118px; } .quiz .ringS span { width: 90px; height: 90px; font-size: 30px; }
+.quiz .dline { margin-top: 10px; padding: 8px 12px; } .quiz .dline p { font-size: 21px; line-height: 1.32; } .quiz .dline img { width: 40px; height: 40px; flex-basis: 40px; }
+.quiz .score .txt h2 { font-size: 32px; }
+.card { width: 820px; background: #fff; border-radius: 24px; box-shadow: var(--shadow); padding: 34px 40px 32px; animation: rise .35s ease both; position: relative; }
+.card h1 { font: 700 52px/1.06 var(--font); margin: 0; }
+.card h2 { font: 700 38px/1.12 var(--font); margin: 0; letter-spacing: -.005em; }
+.card p { font: 400 24px/1.45 var(--font); margin: 14px 0 0; }
+.eyebrow { font: 600 21px/1 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--teal); }
+.row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+.meta { font: 400 21px/1.3 var(--font); color: var(--ink-2); }
+.x { position: absolute; right: 18px; top: 18px; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--mist); cursor: pointer; display: grid; place-items: center; }
+.x:hover { background: #E3E6EA; }
+.x:focus-visible { outline: 4px solid var(--navy); outline-offset: 2px; }
+.x svg { width: 26px; height: 26px; }
+
+/* title */
+.title { background: none; display: block; }
+.montage { position: absolute; inset: 0; background: #000; }
+.montage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: montage 18s linear infinite; }
+.montage img:nth-child(2) { animation-delay: 6s; } .montage img:nth-child(3) { animation-delay: 12s; }
+@keyframes montage { 0% { opacity: 0; transform: scale(1.1); } 6% { opacity: 1; } 33% { opacity: 1; } 40% { opacity: 0; transform: scale(1); } 100% { opacity: 0; } }
+.montage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(8,16,28,.93) 0%, rgba(8,16,28,.78) 50%, rgba(8,16,28,.25) 100%); }
+.t-copy { position: absolute; left: 64px; top: 50%; transform: translateY(-52%); width: 720px; color: #fff; }
+.t-copy .eyebrow { color: var(--amber); }
+.t-copy h1 { font: 700 84px/1.02 var(--font); margin: 14px 0 0; letter-spacing: -.02em; }
+.t-copy p { font: 400 26px/1.45 var(--font); margin: 18px 0 0; color: #EEF2F6; }
+.t-copy .row { margin-top: 30px; }
+.t-copy .meta { color: #DCE3EA; }
+.t-parts { display: flex; gap: 8px; margin-top: 26px; flex-wrap: wrap; }
+.t-parts span { font: 500 20px/1 var(--font); color: #fff; border: 2px solid rgba(255,255,255,.5); border-radius: 999px; padding: 8px 14px; }
+.t-parts span b { color: var(--teal-hi); margin-right: 6px; }
+.disclaim { position: absolute; left: 64px; right: 64px; bottom: 26px; display: flex; gap: 12px; align-items: center; color: #fff; font: 400 20px/1.35 var(--font);
+  background: rgba(8,16,28,.7); border: 2px solid rgba(242,163,58,.75); border-radius: 14px; padding: 12px 18px; }
+.disclaim svg { flex: 0 0 26px; width: 26px; height: 26px; color: var(--amber); }
+
+/* lesson: Denise's briefing before the call */
+.lesson { background: rgba(8,16,28,.55); justify-content: flex-start; }
+.lesson .pane { position: absolute; left: 40px; top: 22px; width: 700px; bottom: 20px; background: rgba(251,247,240,.98); border-radius: 24px; box-shadow: var(--shadow); padding: 28px 32px; display: flex; flex-direction: column; }
+.lesson .pane h2 { font: 700 34px/1.12 var(--font); margin: 6px 0 18px; color: var(--ink); }
+.lesson .steps { display: grid; gap: 14px; }
+.lesson .stp { display: grid; grid-template-columns: 56px 1fr; gap: 16px; align-items: start; background: #fff; border-radius: 16px; padding: 14px 18px 16px 14px; border: 2px solid var(--line); opacity: .28; transition: opacity .4s, border-color .4s, transform .4s; }
+.lesson .stp.show { opacity: 1; border-color: var(--teal-hi); transform: translateX(6px); }
+.lesson .stp.seen { opacity: 1; border-color: var(--line); transform: none; }
+.lesson .stp .num { width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; font: 700 28px/1 var(--font); }
+.lesson .stp:nth-child(2) .num { background: var(--amber); color: #1B1405; }
+.lesson .stp h3 { margin: 2px 0 4px; font: 600 27px/1.15 var(--font); }
+.lesson .stp p { margin: 0; font: 400 23px/1.36 var(--font); color: var(--ink-2); }
+.lesson .portrait { position: absolute; right: 40px; top: 22px; width: 460px; bottom: 20px; border-radius: 24px; overflow: hidden; box-shadow: var(--shadow); border: 5px solid #fff; }
+.lesson .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
+.lesson .portrait .nm { position: absolute; left: 14px; top: 14px; background: rgba(8,16,28,.82); color: #fff; border-radius: 12px; padding: 8px 14px; font: 600 21px/1.15 var(--font); }
+.lesson .portrait .nm small { display: block; font: 400 20px/1.2 var(--font); opacity: .9; }
+.lesson .cap { position: absolute; left: 12px; right: 12px; bottom: 12px; font: 400 23px/1.42 var(--font); color: #fff; background: rgba(8,16,28,.88); border-left: 6px solid #E58A9A; border-radius: 12px; padding: 12px 16px; }
+.lesson .cap:has(span:empty) { display: none; }
+
+/* ---------- the mock referral screen (generic: looks like no real product) ---------- */
+.screen { position: absolute; left: 30px; right: 30px; top: 74px; bottom: 68px; background: #F6F8FA; border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; border: 8px solid #1B2632; animation: rise .4s ease both; }
+.screen .sbar { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; background: #1B2632; color: #fff; padding: 6px 14px 10px; font: 500 20px/1 var(--font); }
+.screen .sbar .pill { background: var(--amber); color: #1B1405; border-radius: 8px; padding: 5px 10px; font-weight: 600; }
+.screen .sbar .crumb { opacity: .85; }
+.screen .body { flex: 1 1 auto; display: grid; grid-template-columns: 330px 1fr; min-height: 0; overflow: hidden; }
+.screen aside { background: #fff; border-right: 2px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+.screen aside .who { display: flex; gap: 12px; align-items: center; }
+.screen aside .av { width: 52px; height: 52px; border-radius: 50%; background: #CFE7E4; color: var(--teal); display: grid; place-items: center; font: 700 22px/1 var(--font); }
+.screen aside .nm { font: 600 24px/1.1 var(--font); }
+.screen aside .id { font: 400 20px/1.2 var(--font); color: var(--ink-2); }
+.screen .found { background: #FFF6E5; border-left: 5px solid var(--amber); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; font: 400 20px/1.3 var(--font); color: var(--ink); }
+.screen .found b { font-weight: 600; font-size: 20px; color: var(--amber-ink); }
+.screen .sbar .oncall { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; opacity: .9; }
+.screen .sbar .oncall i { width: 12px; height: 12px; border-radius: 50%; background: #3DDC84; }
+.screen .sum { display: grid; gap: 8px; margin-top: 4px; }
+.screen .sum div { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; font: 400 20px/1.3 var(--font); color: var(--ink-2); padding: 6px 10px; border-radius: 10px; background: var(--mist); }
+.screen .sum div b { display: inline; font-weight: 600; color: var(--ink); font-size: 20px; margin-right: 8px; }
+.screen .sum div i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #AEB8C3; margin-top: 2px; display: grid; place-items: center; font-style: normal; }
+.screen .sum div.set { background: var(--ok-bg); }
+.screen .sum div.set i { border-color: var(--ok); background: var(--ok); color: #fff; font-size: 14px; }
+.screen main { padding: 18px 24px 14px; position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden; }
+.screen main h3 { margin: 0; font: 600 28px/1.15 var(--font); }
+.screen main .hd { display: flex; align-items: baseline; gap: 14px; }
+.screen main .stepn { flex: 0 0 auto; font: 600 20px/1 var(--font); color: #fff; background: var(--teal); border-radius: 8px; padding: 6px 10px; }
+.screen .chips { display: flex; gap: 12px; flex-wrap: wrap; }
+.chipb { position: relative; border: 3px solid var(--line); background: #fff; border-radius: 14px; padding: 14px 20px; font: 500 24px/1.1 var(--font); cursor: pointer; }
+.chipb small { display: block; font: 400 20px/1.2 var(--font); color: var(--ink-2); margin-top: 4px; }
+.chipb:hover { border-color: var(--teal); }
+.chipb:focus-visible, .prog:focus-visible, .consent:focus-visible, .sendb:focus-visible { outline: 4px solid var(--navy); outline-offset: 3px; }
+.chipb.sel, .prog.sel { border-color: var(--teal); background: var(--teal-soft); }
+.chipb.no, .prog.no { animation: shake .4s ease; border-color: var(--try); }
+.urg { display: inline-block; font: 600 20px/1 var(--font); background: var(--amber); color: #1B1405; border-radius: 6px; padding: 4px 8px; margin-left: 8px; vertical-align: 2px; }
+.progs { display: grid; gap: 10px; }
+.prog { position: relative; text-align: left; border: 3px solid var(--line); background: #fff; border-radius: 14px; padding: 9px 16px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; }
+.prog:hover { border-color: var(--teal); }
+.prog .pn { font: 600 24px/1.15 var(--font); }
+.prog .pd { grid-column: 1; font: 400 20px/1.3 var(--font); color: var(--ink-2); }
+.prog .pt { grid-row: 1 / span 2; grid-column: 2; font: 600 20px/1 var(--font); color: var(--teal); background: var(--teal-soft); border-radius: 8px; padding: 6px 10px; }
+.prog .smp { font: 400 20px/1 var(--font); color: var(--ink-2); }
+.consent { position: relative; display: flex; gap: 16px; align-items: flex-start; text-align: left; border: 3px solid var(--line); background: #fff; border-radius: 14px; padding: 16px 18px; cursor: pointer; font: 400 24px/1.38 var(--font); }
+.consent .box { flex: 0 0 34px; height: 34px; border-radius: 8px; border: 3px solid var(--ink-2); display: grid; place-items: center; margin-top: 2px; }
+.consent .box svg { width: 24px; height: 24px; opacity: 0; color: #fff; }
+.consent.sel { border-color: var(--teal); background: var(--teal-soft); }
+.consent.sel .box { background: var(--teal); border-color: var(--teal); }
+.consent.sel .box svg { opacity: 1; }
+.sendb { position: relative; align-self: flex-start; }
+.sent + .sendb { margin-top: 6px; }
+.sent { display: flex; gap: 16px; align-items: center; background: var(--ok-bg); border: 3px solid var(--ok); border-radius: 16px; padding: 18px 22px; font: 400 24px/1.38 var(--font); animation: pop .35s ease both; }
+.sent svg { flex: 0 0 48px; width: 48px; height: 48px; color: var(--ok); }
+.sent b { display: block; font-weight: 600; }
+.screen .coach { margin-top: auto; display: flex; gap: 14px; align-items: center; background: var(--navy); color: #fff; border-radius: 14px; padding: 8px 10px 8px 10px; font: 400 23px/1.3 var(--font); }
+.screen .coach .q { flex: 1 1 auto; }
+.screen .coach .cav { flex: 0 0 44px; height: 44px; border-radius: 50%; overflow: hidden; border: 2px solid #fff; }
+.screen .coach .cav img { width: 100%; height: 100%; object-fit: cover; }
+.screen .coach .btn { min-height: 48px; font-size: 20px; padding: 0 18px; white-space: nowrap; }
+.screen .scap { flex: 0 0 auto; background: #FFF6E5; color: #4A3200; border-top: 2px solid #F2D9A8; padding: 9px 16px; font: 400 20px/1.3 var(--font); display: flex; gap: 10px; align-items: center; }
+.screen .scap svg { flex: 0 0 24px; width: 24px; height: 24px; color: var(--amber-ink); }
+.target-hint { animation: none; }
+.target-hint::before { content: ""; position: absolute; inset: -10px; border-radius: 20px; border: 4px solid var(--amber); box-shadow: 0 0 0 6px rgba(242,163,58,.3), 0 0 26px rgba(242,163,58,.6); animation: pulse 1.3s ease-in-out infinite; pointer-events: none; }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
+
+/* ---------- quiz ---------- */
+.quiz { background: rgba(8,16,28,.7); }
+.quiz .card { width: 900px; padding: 24px 36px 22px; }
+.qhead { display: flex; align-items: center; gap: 14px; }
+.qhead .eyebrow { margin-right: auto; }
+.qdots { display: flex; gap: 8px; }
+.qdots i { width: 16px; height: 16px; border-radius: 50%; background: var(--line); }
+.qdots i.on { background: var(--teal); } .qdots i.done { background: var(--teal-hi); }
+.qtext { font: 600 30px/1.3 var(--font); margin: 18px 0 18px; }
+.qopts { display: grid; gap: 12px; }
+.qopt { display: flex; gap: 14px; align-items: center; text-align: left; cursor: pointer; border: 3px solid var(--line); background: #fff; border-radius: 16px; padding: 14px 18px 14px 14px; font: 400 24px/1.32 var(--font); }
+.qopt .ic { flex: 0 0 40px; height: 40px; border-radius: 50%; background: var(--mist); display: grid; place-items: center; font: 700 20px/1 var(--font); }
+.qopt:hover { border-color: var(--teal); }
+.qopt:focus-visible { outline: 4px solid var(--navy); outline-offset: 2px; }
+.qopt.sel { border-color: var(--teal); background: var(--teal-soft); }
+.qopt.sel .ic { background: var(--teal); color: #fff; }
+.qfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
+.score { display: flex; gap: 26px; align-items: center; margin-top: 8px; }
+.ringS { --v: 0; width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c, var(--ok)) calc(var(--v) * 1%), var(--mist) 0); flex: 0 0 150px; }
+.ringS span { width: 116px; height: 116px; border-radius: 50%; background: #fff; display: grid; place-items: center; font: 700 36px/1 var(--font); }
+.ringS.fail { --c: var(--amber); }
+.score .txt h2 { font-size: 36px; }
+.score .txt p { margin-top: 8px; }
+.review { margin-top: 14px; display: grid; gap: 10px; max-height: 196px; overflow: auto; }
+.review .rv { background: var(--near-bg); border-left: 6px solid var(--amber); border-radius: 12px; padding: 12px 16px; }
+.review .rv b { display: block; font: 600 22px/1.3 var(--font); }
+.review .rv p { margin: 6px 0 0; font: 400 22px/1.4 var(--font); }
+.review .rv .why { color: var(--ink); }
+.linkb { border: 0; background: none; color: var(--teal); font: 600 21px/1.2 var(--font); text-decoration: underline; cursor: pointer; padding: 6px 0 0; }
+.linkb:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; border-radius: 4px; }
+
+/* ---------- debrief ---------- */
+.debrief { background: rgba(8,16,28,.72); }
+.debrief .card { width: 1200px; padding: 16px 28px 14px; }
+.debrief .card h2 { font-size: 28px; }
+
+.dgrid { margin-top: 12px; display: grid; grid-template-columns: 196px 1.12fr 1fr; gap: 0; border-radius: 14px; overflow: hidden; border: 2px solid var(--line); }
+.dgrid > div { padding: 7px 12px; font: 400 20px/1.3 var(--font); border-bottom: 2px solid var(--line); background: #fff; }
+.dgrid .h { background: var(--mist); font-weight: 600; color: var(--ink-2); }
+.dgrid .m { font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.dgrid .m i { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
+.dgrid .m i svg { width: 18px; height: 18px; }
+.dgrid .m i.gold { background: var(--gold); color: #5A3D00; } .dgrid .m i.silver { background: var(--silver); color: #2C3640; } .dgrid .m i.none { background: var(--line); }
+.dgrid .you small { display: block; color: var(--ink-2); margin-top: 2px; font-size: 20px; }
+.dgrid .strong { background: #F6FBFA; }
+.dgrid > div:nth-last-child(-n+3) { border-bottom: 0; }
+.dbottom { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; align-items: stretch; }
+.lms { background: var(--navy); color: #fff; border-radius: 16px; padding: 18px 22px; font: 400 22px/1.45 var(--font); }
+.lms b { display: block; font: 600 21px/1.2 var(--font); color: var(--teal-hi); margin-bottom: 6px; }
+.lms dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
+.lms dt { opacity: .8; } .lms dd { margin: 0; font-weight: 600; }
+.lms .note { margin-top: 10px; opacity: .85; font-size: 20px; }
+.unlock { display: flex; gap: 18px; align-items: center; background: var(--teal-soft); border: 3px solid var(--teal-hi); border-radius: 16px; padding: 18px 22px; }
+.unlock .lk { flex: 0 0 64px; height: 64px; border-radius: 16px; background: var(--teal); color: #fff; display: grid; place-items: center; animation: unlockPop .9s cubic-bezier(.2,1.5,.4,1) .4s both; }
+.unlock .lk svg { width: 36px; height: 36px; }
+.unlock .n { font: 600 20px/1 var(--font); color: var(--teal); text-transform: uppercase; letter-spacing: .08em; }
+.unlock .t { font: 600 30px/1.15 var(--font); margin-top: 6px; }
+.unlock .s { font: 400 22px/1.35 var(--font); color: var(--ink-2); margin-top: 6px; }
+@keyframes unlockPop { 0% { transform: scale(.6) rotate(-12deg); } 60% { transform: scale(1.12) rotate(6deg); } 100% { transform: none; } }
+
+/* about this sample */
+.about .card { width: 1060px; padding: 22px 32px 20px; }
+.about .card h2 { font-size: 30px; }
+.about ul { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.about li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; font: 400 22px/1.36 var(--font); background: var(--mist); border-radius: 12px; padding: 9px 14px; }
+.about li svg { width: 26px; height: 26px; color: var(--teal); margin-top: 3px; }
+
+/* menu (pauses everything) */
+.menu .card { width: 1000px; }
+.menu .chs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.chb { border: 3px solid var(--line); border-radius: 16px; background: #fff; cursor: pointer; text-align: left; padding: 12px 14px; display: grid; gap: 4px; }
+.chb:hover { border-color: var(--teal); }
+.chb:focus-visible { outline: 4px solid var(--navy); outline-offset: 3px; }
+.chb .n { font: 600 20px/1 var(--font); color: var(--teal); text-transform: uppercase; letter-spacing: .06em; }
+.chb .t { font: 600 24px/1.2 var(--font); }
+.chb .s { font: 400 20px/1.2 var(--font); color: var(--ink-2); }
+.chb.here { border-color: var(--teal-hi); background: var(--teal-soft); }
+.chb.done .s { color: var(--ok); font-weight: 600; }
+.menu .note { margin-top: 14px; font: 400 20px/1.35 var(--font); color: var(--ink-2); }
+.menu .row { margin-top: 18px; }
+
+/* ---------- player bar ---------- */
+#ctrl { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; z-index: 35; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  background: linear-gradient(to top, rgba(8,16,28,.96), rgba(8,16,28,.9)); color: #fff; border-top: 1px solid rgba(255,255,255,.12); }
+#stage.noplayer #ctrl { display: none; }
+.ctl { flex: 0 0 auto; background: none; border: 1px solid rgba(255,255,255,.24); color: #fff; height: 42px; min-width: 42px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; font: 600 17px/1 var(--font); }
+.ctl:hover { background: rgba(255,255,255,.1); }
+.ctl:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.ctl svg { width: 22px; height: 22px; }
+#cPlay .i-play { display: none; } #cPlay.paused .i-play { display: block; } #cPlay.paused .i-pause { display: none; }
+#cPlay.paused { background: var(--teal); border-color: var(--teal); }
+.ctl.cc { padding: 0 10px; } .ctl.cc[aria-pressed="true"] { background: var(--teal-hi); color: #062221; border-color: var(--teal-hi); }
+.seek { position: relative; flex: 1 1 auto; height: 42px; margin: 0 8px; cursor: pointer; touch-action: none; }
+.seek:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 8px; }
+.seek-track { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
+.seek-reach { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--r, 0) * 100%); background: rgba(255,255,255,.28); }
+.seek-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%); background: var(--teal-hi); transition: width .4s ease; }
+.seek .ticks i { position: absolute; top: 50%; width: 3px; height: 14px; margin: -7px 0 0 -1px; background: rgba(8,16,28,.95); border-radius: 2px; }
+.seek .ticks i:first-child { display: none; }
+.seek-knob { position: absolute; top: 50%; left: calc(var(--p, 0) * 100%); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #fff;
+  border: 4px solid var(--teal-hi); box-shadow: 0 2px 6px rgba(0,0,0,.4); transition: left .4s ease, transform .15s; }
+.seek:hover .seek-knob, .seek.drag .seek-knob { transform: scale(1.2); }
+.seek.drag .seek-knob, .seek.drag .seek-fill { transition: none; }
+.seek-tip { position: absolute; bottom: 46px; transform: translateX(-50%); white-space: nowrap; background: #fff; color: var(--ink); border-radius: 8px; padding: 7px 11px;
+  font: 500 20px/1 var(--font); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.seek-tip.on { opacity: 1; }
+.where { flex: 0 0 auto; font: 400 20px/1 var(--font); color: rgba(255,255,255,.9); min-width: 150px; }
+#cVol { width: 90px; accent-color: var(--teal-hi); }
+#paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50; display: none; align-items: center; gap: 14px; cursor: pointer;
+  background: rgba(8,16,28,.86); color: #fff; border: 2px solid rgba(255,255,255,.6); border-radius: 999px; padding: 18px 30px 18px 24px; font: 600 28px/1 var(--font); }
+#paused svg { width: 40px; height: 40px; }
+#paused.on { display: inline-flex; animation: pop .25s ease both; }
+
+#live, #alert { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+#rotate { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  #rotate { display: flex; position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 100; background: #fff; border-radius: 14px; padding: 12px 14px; gap: 12px; align-items: center; font: 400 16px/1.35 var(--font); box-shadow: var(--shadow); }
+  #rotate button { margin-left: auto; border: 0; background: var(--mist); border-radius: 10px; padding: 8px 12px; font-weight: 700; }
+}
+
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pulse { 0%, 100% { opacity: .45; transform: scale(.98); } 50% { opacity: 1; transform: scale(1.02); } }
+@keyframes nudge { 0%, 100% { box-shadow: 0 6px 18px rgba(11,107,107,.38); } 50% { box-shadow: 0 0 0 10px rgba(47,181,168,.3), 0 6px 22px rgba(11,107,107,.5); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .montage img:first-child { opacity: 1; }
+}
+
+/* ---------- the call list: Rosa's number and a real Call button (UAT, Nov 27) ---------- */
+.callcard { position: absolute; right: 24px; top: 192px; width: 370px; z-index: 27; background: var(--navy); color: #fff; border-radius: 20px; padding: 18px 20px 18px;
+  box-shadow: var(--shadow); border: 2px solid rgba(255,255,255,.16); display: grid; gap: 10px; animation: rise .4s ease both; }
+.cc-head { font: 600 20px/1 var(--font); color: var(--teal-hi); letter-spacing: .04em; }
+.cc-who { display: flex; gap: 14px; align-items: center; }
+.cc-av { width: 56px; height: 56px; border-radius: 50%; background: #CFE7E4; color: var(--teal); display: grid; place-items: center; font: 700 22px/1 var(--font); }
+.cc-nm { font: 600 26px/1.1 var(--font); }
+.cc-sub, .cc-tag { font: 400 20px/1.3 var(--font); color: rgba(255,255,255,.82); }
+.cc-num { font: 500 28px/1 var(--font); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.cc-call { margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 64px; border: 0; border-radius: 999px; cursor: pointer;
+  background: #1E9E55; color: #fff; font: 600 26px/1 var(--font); box-shadow: 0 6px 18px rgba(30,158,85,.45); }
+.cc-call svg { width: 28px; height: 28px; }
+.cc-call:hover { background: #17864A; }
+.cc-call:focus-visible { outline: 4px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 9px var(--teal-hi); }
+.cc-call.nudge { animation: callPulse 1.5s ease-in-out infinite; }
+.callcard.calling .cc-call { background: #F2A33A; color: #1B1405; animation: callPulse 1s ease-in-out infinite; cursor: default; }
+.callcard.connected .cc-call { background: #1E9E55; color: #fff; animation: none; }
+.cc-state { min-height: 26px; font: 500 20px/1.3 var(--font); color: rgba(255,255,255,.9); text-align: center; }
+@keyframes callPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(30,158,85,.55); } 50% { box-shadow: 0 0 0 14px rgba(30,158,85,0); } }
+
+/* ---------- Denise's line on cards (captions for lines said over the quiz, note and debrief) ---------- */
+.dline { display: flex; gap: 14px; align-items: flex-start; margin-top: 14px; background: #FBF1F3; border-left: 6px solid #E58A9A; border-radius: 12px; padding: 10px 14px; }
+.dline img { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
+.dline p { margin: 0; font: 400 22px/1.38 var(--font); color: var(--ink); }
+.dline p b { display: block; font: 600 20px/1 var(--font); color: #7A2E3B; margin-bottom: 4px; }
+.qintro { margin: 10px 0 0; font: 400 22px/1.38 var(--font); color: var(--ink-2); }
+
+/* ---------- the case note ---------- */
+.note { background: rgba(8,16,28,.68); }
+.notecard { width: 960px; padding: 22px 30px 20px; }
+.notecard h2 { font-size: 30px; margin-top: 4px; }
+.nrows { display: grid; gap: 10px; margin-top: 14px; }
+.nrow { display: grid; grid-template-columns: 260px 1fr auto; gap: 16px; align-items: center; border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; background: #fff; }
+.nrow .nl { font: 600 22px/1.2 var(--font); }
+.nrow .nt { font: 400 21px/1.35 var(--font); color: var(--ink-2); font-style: italic; }
+.nrow.done { border-color: var(--teal-hi); background: var(--teal-soft); }
+.nrow.done .nt { color: var(--ink); font-style: normal; }
+.nadd { min-height: 48px; padding: 0 22px; font-size: 21px; }
+.nfoot { margin-top: 14px; justify-content: space-between; }
+.btn[disabled] { opacity: .5; cursor: default; box-shadow: none; }
+
+/* QA only (?qa=1): no animations, so screenshots show finished states */
+html.qa *, html.qa *::before, html.qa *::after { animation: none !important; transition: none !important; }
+html.qa .montage img:first-child { opacity: 1; }
+
+</style>
+</head>
+<body>
+<div id="stage" class="noplayer" role="region" aria-label="The First Call, a sample module">
+  <div id="cam" aria-live="off"><img alt=""><img alt=""><div id="flash"></div></div>
+  <div id="bubbles" aria-hidden="true"></div>
+  <div class="bar t"></div><div class="bar b"></div>
+  <header id="top">
+    <div id="modTitle"><b>The First Call</b><span class="tagS">Sample</span></div>
+    <nav id="parts" aria-label="Parts of this video"></nav>
+    <div id="topRight">
+      <div id="medals" aria-label="Medals earned"></div>
+      <button class="tbtn" id="menuBtn" type="button" aria-label="Menu: pause and jump to any part" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </header>
+  <div id="callHud" aria-hidden="true"><span class="dot"></span><span class="lbl">On a call with Rosa</span><span class="tm">0:00</span></div>
+  <div id="toast" role="status" aria-live="off"></div>
+  <div id="say" aria-hidden="true"></div>
+  <section id="dock" aria-label="Your choices"></section>
+  <button id="next" class="btn" type="button"></button>
+  <button id="skip" class="btn dark" type="button">Skip intro<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l8 7-8 7M15 5v14"/></svg></button>
+  <button id="paused" type="button" aria-label="Paused. Press to play."><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Paused</span></button>
+  <div id="ctrl" role="toolbar" aria-label="Player controls">
+    <button class="ctl" id="cPlay" type="button" aria-label="Pause"><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="ctl" id="cReplay" type="button" aria-label="Replay this part"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+    <button class="ctl" id="cSkip" type="button" aria-label="Skip this line"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l9-7z"/><rect x="15.5" y="5" width="3" height="14" rx="1"/></svg></button>
+    <div class="seek" id="cSeek" role="slider" tabindex="0" aria-label="Progress: go back to any part you've reached" aria-valuemin="1" aria-valuemax="9" aria-valuenow="1">
+      <div class="seek-track"><div class="seek-reach"></div><div class="seek-fill"></div></div><div class="ticks"></div><div class="seek-knob"></div><div class="seek-tip"></div>
+    </div>
+    <span id="cWhere" class="where" aria-hidden="true"></span>
+    <button class="ctl cc" id="cCC" type="button" aria-pressed="true">CC</button>
+    <button class="ctl" id="cMute" type="button"></button>
+    <input id="cVol" type="range" min="0" max="100" value="100" aria-label="Volume">
+  </div>
+  <div id="overlays"></div>
+  <div id="menuLayer"></div>
+  <div id="live" aria-live="polite"></div>
+  <div id="alert" aria-live="assertive"></div>
+</div>
+<div id="rotate" role="note">Turn your phone sideways for the best view.<button id="rotateOk" type="button">OK</button></div>
+
+<script src="assets/media.js"></script>
+<script>
+/* "The First Call" - a sample module (Nov 26, 2026). The script, shot by shot.
+   Fictional family, fictional programs, mock screens. Nothing here is the client's content, and no real member data.
+
+   Voices: who = 'nar' (narrator), 'jordan' (the learner's character), 'rosa', 'denise' (mentor: all feedback and hints), 'sam'.
+   Every voiced line has a clip in assets/vo (tools/vo.py check). Feedback (fb), hints and Denise's lines are read by Denise.
+   Pictures: img ids are in assets/img. cam = a slow camera move { o: [x%, y%] focus, s: [from, to] zoom }.
+   Bubbles: at = [x%, y%, tail] on the 1280 x 720 stage. Placed per picture so they never cover a face.
+   SME = a detail the client's subject-matter expert would set in the real course (marked in the storyboard). */
+window.CHW_DATA = {
+  title: 'The First Call',
+  eyebrow: 'Sample module · The screening call',
+  pitch: 'Rosa didn’t ask for this call. You’ll play Jordan, a new community health worker, and run a screening call that ends in one referral.',
+  minutes: 'About 6 minutes',
+  disclaimer: 'Sample module, fictional people and data. The family, the programs and the screens are made up, and no real member information is used.',
+
+  people: {
+    nar: { name: 'Narrator' },
+    jordan: { name: 'Jordan', label: 'You · Jordan' },
+    rosa: { name: 'Rosa' },
+    denise: { name: 'Denise' },
+    sam: { name: 'Voicemail' },
+  },
+
+  // the client's own four-part structure, shown in the top bar
+  parts: [
+    { k: 'scene', name: 'Scene' },
+    { k: 'lesson', name: 'Lesson' },
+    { k: 'practice', name: 'Practice' },
+    { k: 'quiz', name: 'Quiz' },
+  ],
+
+  // where the feedback card sits for each picture, so it never covers a face: tl tr bl br tc
+  layout: {
+    f_kitchen: 'tr', f_envelope: 'tl', f_office: 'tl', r_answer: 'tr', r_closed: 'tr', r_doubt: 'tr', r_sits: 'bl',
+    r_fridge: 'tl', r_letter: 'tr', c_dark: 'tc', c_pantry: 'tc', j_desk: 'tr', c_unknown: 'tr', r_tired: 'mr', r_yes: 'bl', end_fridge: 'bl',
+  },
+
+  alt: {
+    f_kitchen: 'Early evening in a small city apartment kitchen. Rosa, in a teal scrub top, sets down her bag at the counter. Her two kids do homework at the table. A white envelope sits under the fruit bowl.',
+    f_envelope: 'Close up: a white envelope with a pink notice inside, half under a fruit bowl on the counter. It hasn’t been opened.',
+    f_office: 'A bright community health office. Jordan sits at a desk wearing a headset. Denise stands beside him with a coffee mug, smiling.',
+    r_answer: 'Rosa answers her phone in the kitchen, looking wary.',
+    r_closed: 'Rosa turns toward the window, arms folded, phone at her ear, giving short answers.',
+    r_doubt: 'Rosa holds the phone with a doubtful look.',
+    r_sits: 'Rosa sits down at the kitchen table with the phone, listening.',
+    r_fridge: 'Rosa looks into a half-empty fridge with the phone at her ear. The envelope is still on the counter.',
+    r_letter: 'Rosa sits at the table and reads the pink notice from the envelope.',
+    c_dark: 'Days later, the kitchen is dark. The kids sit at the table by the light of a phone. Rosa holds the notice.',
+    c_pantry: 'The kitchen is dark. A bag of groceries sits on the counter, and Rosa stands by the light switch.',
+    j_desk: 'Jordan at his desk, searching on his laptop, headset on.',
+    c_unknown: 'Two days later, Rosa looks warily at her ringing phone and doesn’t answer.',
+    r_tired: 'Rosa rubs her forehead, tired, phone at her ear.',
+    r_yes: 'Rosa nods at the table, the opened notice in front of her, a little relieved.',
+    end_fridge: 'Rosa sticks a small note on the wall by the stove, next to the notice. The lights are on, and the kids laugh at the table.',
+  },
+
+  /* ---------------------------------------------------------------- 1. Scene: the opening film */
+  film: [
+    { who: 'nar', text: 'Rosa Mendes works as a home health aide. This year, her hours were cut.',
+      img: 'f_kitchen', cam: { o: [62, 45], s: [1.08, 1] } },
+    { who: 'nar', text: 'A letter from the electric company has been on the counter for three days. She knows what kind of letter it is, so she hasn’t opened it.',
+      img: 'f_envelope', cam: { o: [50, 55], s: [1, 1.12] } },
+    { who: 'nar', text: 'Across town, Jordan is three weeks into a new job as a community health worker. Today, he makes his first call alone.',
+      img: 'f_office', cam: { o: [40, 40], s: [1.1, 1] } },
+    { who: 'denise', text: 'Rosa Mendes is on your list today. Before you dial, let’s talk it through.' },
+  ],
+
+  /* ---------------------------------------------------------------- 2. Lesson: Denise, before the call */
+  lesson: {
+    img: 'f_office',
+    title: 'A screening call, in three steps',
+    steps: [
+      { head: 'Ask first', sub: 'Say who you are and why you’re calling. Then ask if now is a good time.',
+        line: 'Most people we call didn’t ask to hear from us. So first, earn a few minutes of their time.' },
+      { head: 'Listen for what can’t wait', sub: 'A need with a date on it, like a shutoff, moves to the top of the list.',
+        line: 'Then listen for anything with a date on it, like a shutoff or an eviction notice. That comes first, even if it isn’t next on the form.' },
+      { head: 'Get a clear yes', sub: 'Before you send a referral, say what you’ll share and who gets it. Then wait for a yes.',
+        line: 'And before you send a referral, tell them what you’ll share and who will get it. Send it only after a clear yes.' },
+    ],
+    close: 'Rosa’s number is on your screen. Go ahead and call.',
+    // the call list Jordan sees when Denise says "Rosa's number is on your screen" (555-01xx numbers are reserved for fiction)
+    callCard: { head: 'Call list · Today', name: 'Rosa Mendes', sub: 'Member · sample record', number: '(212) 555-0142',
+      tag: 'First contact · screening call', button: 'Call Rosa' },
+  },
+
+  /* ---------------------------------------------------------------- 3. Practice: the call */
+  // kind 'say' = something Jordan says (a speech bubble); 'do' = an action (an action card)
+  practice: [
+    {
+      id: 'open', title: 'The opening', medal: 'Trust',
+      img: 'r_answer', ring: true,
+      pre: [
+        { who: 'rosa', text: 'Hello? Who is this?', at: [46, 10, 'l'] },
+      ],
+      ask: 'Rosa sounds wary. What do you say first?',
+      options: [
+        { kind: 'say', tone: 'try', label: 'Hi Rosa. I need to ask you some questions about food and housing.',
+          play: [
+            { who: 'rosa', text: 'I don’t know you. We’re fine. We don’t need anything.', img: 'r_closed', cam: { o: [30, 30], s: [1, 1.06] }, at: [38, 10, 'l'] },
+            { who: 'nar', text: 'Rosa answers every question with no, or fine. She never mentions the letter.' },
+          ],
+          fb: 'She doesn’t know who you are yet, so she’s guarding her answers. Start with who you are and why you’re calling, then ask if now is okay.' },
+        { kind: 'say', tone: 'ok', label: 'Hi Rosa, I’m Jordan from your care team. Is now an okay time to talk?',
+          play: [
+            { who: 'jordan', text: 'We call members to ask about things like food, housing and bills, and we help where we can. It takes about ten minutes.' },
+            { who: 'rosa', text: 'Ten minutes. Okay. The last person who called never called back.', img: 'r_sits', cam: { o: [60, 40], s: [1, 1.05] }, at: [70, 11, 'l'], w: 360 },
+            { who: 'jordan', text: 'I’m sorry that happened. Before we hang up, I’ll tell you exactly when I’ll call you back.' },
+          ],
+          fb: 'Good. You told her who you are and why you called, and you asked first. She’s still on the line.' },
+        { kind: 'say', tone: 'near', label: 'Hi Rosa, I’m Jordan. I’m calling to get your bills and groceries sorted out.',
+          play: [
+            { who: 'rosa', text: 'That’s what the last person said. Then nobody ever called back.', img: 'r_doubt', cam: { o: [42, 30], s: [1, 1.06] }, at: [52, 10, 'l'] },
+          ],
+          fb: 'She’s been let down before, so a big promise makes her more careful. Tell her who you are and what the call is for, and promise only what you control.' },
+      ],
+      strong: 'Said who you are and why you called, then asked if now was a good time.',
+    },
+    {
+      id: 'letter', title: 'The letter', medal: 'Urgent need',
+      img: 'r_fridge',
+      pre: [
+        { who: 'nar', text: 'A few questions in, Jordan asks about food.' },
+        { who: 'jordan', text: 'How is food at home? Do you ever run short before the end of the month?' },
+        { who: 'rosa', text: 'It’s tight. The kids eat breakfast and lunch at school, so we manage. And the electric company sent another one of those letters. Anyway. What’s next?', at: [52, 10, 'r'], w: 520 },
+      ],
+      ask: 'Rosa mentioned a letter from the electric company. What do you do?',
+      options: [
+        { kind: 'say', tone: 'try', label: 'Okay, I’ve noted that. The next question is about your housing.',
+          play: [
+            { who: 'nar', text: 'Nine days later, the power is cut off. The date was in the letter, and nobody asked about it.', later: 'Nine days later', img: 'c_dark', sfx: 'switch', cam: { o: [50, 50], s: [1.06, 1] } },
+          ],
+          fb: 'She told you about the letter, and it slipped past because the form was leading. When someone mentions a notice, stop and ask what it says.' },
+        { kind: 'say', tone: 'near', label: 'Let’s start with food. I can send you a referral to a food pantry.',
+          play: [
+            { who: 'nar', text: 'The groceries arrive on Saturday. On the fourteenth, the power is cut off.', later: 'Nine days later', img: 'c_pantry', sfx: 'switch', cam: { o: [50, 50], s: [1.06, 1] } },
+          ],
+          fb: 'Food matters, and you heard her. But the letter had a date on it. Find out how soon before you decide what comes first.' },
+        { kind: 'say', tone: 'ok', label: 'You mentioned a letter. Could you open it and check for a date?',
+          play: [
+            { who: 'rosa', text: 'Okay, hold on. It says final notice. They’ll shut it off on the fourteenth.', img: 'r_letter', sfx: 'paper', cam: { o: [35, 40], s: [1, 1.07] }, at: [50, 10, 'l'] },
+            { who: 'jordan', text: 'The fourteenth. That’s nine days from now. Let’s work on that first, and then we’ll come back to food.' },
+            { who: 'rosa', text: 'Okay. Yeah.', at: [50, 10, 'l'] },
+          ],
+          fb: 'That’s the catch. A shutoff with a date is the most urgent thing she told you. And you told her you’d come back to food.' },
+      ],
+      strong: 'Stopped the form and asked what the letter said. Found the shutoff date, nine days out.',
+    },
+    {
+      id: 'consent', title: 'The referral', medal: 'Clear consent', nextLabel: 'Open the referral screen',
+      img: 'j_desk',
+      pre: [
+        { who: 'nar', text: 'Jordan finds a program in the referral directory. It helps families with utility bills, and it can step in before a shutoff.' },
+        { who: 'jordan', text: 'Rosa, there’s a program that helps with exactly this.' },
+      ],
+      ask: 'The program can help Rosa. What do you do next?',
+      options: [
+        { kind: 'say', tone: 'ok', label: 'Before I send this, let me tell you what I’d share and who gets it.',
+          play: [
+            { who: 'jordan', text: 'I’d share your name, your phone number and the shutoff date. It goes to the energy help program, and someone there will call you. Is that okay?' },
+            { who: 'rosa', text: 'Yes. That’s okay. Thank you.', img: 'r_yes', cam: { o: [40, 35], s: [1, 1.05] }, at: [50, 10, 'l'] },
+          ],
+          fb: 'That’s a clear yes. She knows what you’ll share and who will call. Now send it, and record her consent.' },
+        { kind: 'do', tone: 'try', label: 'Send the referral now, while Rosa is still on the line.',
+          play: [
+            { who: 'nar', text: 'Two days later, an unknown number calls Rosa.', later: 'Two days later', img: 'c_unknown', sfx: 'ring', cam: { o: [50, 40], s: [1, 1.06] } },
+            { who: 'sam', text: 'Hi, this is Sam from the energy help program. I’m calling about your shutoff notice.', at: [53, 11, 'l'] },
+            { who: 'rosa', text: 'How do they know about my bill?', at: [53, 11, 'l'] },
+            { who: 'nar', text: 'Rosa doesn’t call back.' },
+          ],
+          fb: 'The program was right, but she never agreed to it. A stranger calling about her bill felt like her private business got out. Say what you’ll share, then ask.' },
+        { kind: 'say', tone: 'near', label: 'Here’s the number for the electric company. You can call them yourself.',
+          play: [
+            { who: 'rosa', text: 'I called them last week. I was on hold for an hour, and then it hung up.', img: 'r_tired', cam: { o: [46, 30], s: [1, 1.05] }, at: [57, 10, 'l'] },
+          ],
+          fb: 'She already tried that. A phone number puts the work back on her. A referral with her yes gets someone to call her.' },
+      ],
+      strong: 'Told her what would be shared and who would call, and waited for her yes.',
+    },
+  ],
+
+  /* ---------------------------------------------------------------- the mock referral screen (no real platform's look or name) */
+  screen: {
+    id: 'send', title: 'Send it', medal: 'Referral sent',
+    intro: 'Now send the referral and record Rosa’s consent. This is a practice screen with sample data.',
+    caption: 'In a real course, this step would be a screen recording of the actual referral platform, then hands-on practice on a copy of it.',
+    member: { name: 'Rosa Mendes', id: 'Sample member · 0000', today: 'Mon, the 5th' },
+    needs: ['Food', 'Housing', 'Utilities', 'Transportation'],
+    programs: [
+      { id: 'energy', name: 'Riverside Energy Help', tag: 'Utilities', desc: 'Utility bills and shutoff notices. Calls the member within 2 business days.' },
+      { id: 'pantry', name: 'Eastside Family Pantry', tag: 'Food', desc: 'Weekly groceries for families. Walk-in or delivery.' },
+      { id: 'housing', name: 'Northside Housing Clinic', tag: 'Housing', desc: 'Rent help and advice on eviction notices.' },
+    ],
+    consent: 'Rosa agreed, by phone today, to share her name, phone number and shutoff date with this program.',
+    follow: [
+      { id: 'soon', label: 'Wed, the 7th', sub: 'In 2 days', ok: true },
+      { id: 'late', label: 'Mon, the 19th', sub: 'In 2 weeks' },
+    ],
+    steps: [
+      { k: 'need', ask: 'Choose the need you’re referring for.', hint: 'Utilities. That’s the shutoff notice.',
+        wrong: 'Rosa agreed to the utility referral today. You’ll come back to food with her next time.' },
+      { k: 'program', ask: 'Pick the program.', hint: 'Riverside Energy Help works on utility bills and shutoffs.',
+        wrong: 'That program doesn’t work on utility bills. Look for the one that does.' },
+      { k: 'consent', ask: 'Record Rosa’s consent.', hint: 'Check the box. It records what she agreed to share, and with whom.' },
+      { k: 'follow', ask: 'Set your follow-up call.', hint: 'The 7th. There’s still time to act before the shutoff on the 14th.',
+        wrong: 'The 19th is after the shutoff on the 14th. Check in while there’s still time to act.' },
+      { k: 'send', ask: 'Send the referral.', hint: 'Press Send referral.' },
+    ],
+    done: 'Sent. The referral, her consent and your follow-up date are all in the record.',
+    strong: 'Chose the utility program, recorded her consent and set a follow-up before the shutoff date.',
+  },
+
+  /* ---------------------------------------------------------------- closing the call */
+  close: [
+    { who: 'jordan', text: 'It’s sent. Someone from the program will call you in the next two days. I’ll call you on Wednesday to make sure they did.', img: 'r_yes' },
+    { who: 'rosa', text: 'Wednesday. Okay. Thanks, Jordan. Really.', at: [50, 10, 'l'] },
+    { who: 'nar', text: 'After the call, Rosa writes Jordan’s name on a note and puts it up beside the letter, where she’ll see it.', img: 'end_fridge', cam: { o: [62, 40], s: [1, 1.08] }, hangup: true },
+  ],
+
+  /* ---------------------------------------------------------------- the case note: Denise asks for it, and the learner writes it */
+  note: {
+    img: 'f_office',
+    line: 'Nice work. Now write your note while it’s fresh. Put down what she told you, what she agreed to share, and when you’ll call her back. After that, we’ll do a quick check.',
+    title: 'Write your note while it’s fresh',
+    meta: 'Case note · Rosa Mendes · Mon, the 5th',
+    rows: [
+      { label: 'What she told you', text: 'Final shutoff notice for the 14th. Food runs short at the end of the month.' },
+      { label: 'What she agreed to share', text: 'Agreed by phone to share her name, phone number and shutoff date with Riverside Energy Help (sample).' },
+      { label: 'When you’ll call her back', text: 'Wed, the 7th, to check the program reached her before the shutoff.' },
+    ],
+    hint: 'Add all three, then save the note.',
+    saved: 'Saved to Rosa’s record.',
+  },
+
+  /* ---------------------------------------------------------------- 4. Quiz: 90% to pass, review and retake */
+  quiz: {
+    pass: 0.9,
+    intro: 'Five questions. The pass mark is ninety percent, so you need all five. You can review and try again as often as you need.',
+    passLine: 'Five out of five. That’s a pass, and the next video is open.',
+    failLine: 'Not yet. Look over what you missed, then try again. The questions come back in a new order.',
+    items: [
+      { id: 'q1', from: 'open', q: 'A member answers your call sounding wary. What do you say first?',
+        options: [
+          { t: 'Who you are and why you’re calling, then ask if now works.', ok: true },
+          { t: 'The first screening question, so the call stays short.' },
+          { t: 'That you’ll make sure their bills and groceries get sorted.' },
+        ],
+        why: 'Earn a few minutes first. Say who you are and why you’re calling, and ask if now is a good time.' },
+      { id: 'q2', from: 'letter', q: 'Another member says, “My landlord taped a paper to my door.” What do you ask next?',
+        options: [
+          { t: 'What does it say, and is there a date on it?', ok: true },
+          { t: 'Would you like a referral for help with your rent?' },
+          { t: 'Have you talked with your landlord about it yet?' },
+        ],
+        why: 'A notice may have a deadline. Ask what it says and whether there’s a date before you decide what comes first.' },
+      { id: 'q3', from: 'consent', q: 'A member wants a food pantry referral. What do you say before you send it?',
+        options: [
+          { t: 'I’d share your name and phone with the pantry. Is that okay?', ok: true },
+          { t: 'I’ll send it now, and they’ll call you sometime this week.' },
+          { t: 'Here’s the pantry’s number, so you can call them yourself.' },
+        ],
+        why: 'Say what you’ll share and who gets it, then wait for a clear yes before you send anything.' },
+      { id: 'q4', from: 'send', q: 'Rosa’s shutoff is on the 14th. The program calls within two business days. When is your follow-up?',
+        options: [
+          { t: 'In two days, so there’s still time to act before the 14th.', ok: true },
+          { t: 'In two weeks, once the program has had time to work.' },
+          { t: 'None, because the referral has already been sent.' },
+        ],
+        why: 'Follow up soon enough to fix a missed connection before the deadline.' },
+      { id: 'q5', from: 'close', q: 'What belongs in your note after the call?',
+        options: [
+          { t: 'Her needs, what she agreed to share, and your follow-up date.', ok: true },
+          { t: 'How she felt about the last caseworker who called her.' },
+          { t: 'Only her screening answers, since the form has the rest.' },
+        ],
+        why: 'Your note should let anyone pick up the case: the needs, her consent and the next step.' },
+    ],
+  },
+
+  /* ---------------------------------------------------------------- debrief and the unlock */
+  debrief: {
+    intro: 'Here’s your call, moment by moment, next to a strong call.',
+    outro: 'Good work today. Rosa’s family will be back for the eligibility assessment.',
+    next: { n: 'Next video', title: 'The eligibility assessment', sub: 'The Mendes family is back. Unlocked because you passed.' },
+  },
+
+  about: {
+    title: 'About this sample',
+    points: [
+      'A sample with one fictional family, four parts (scene, lesson, practice, quiz), a 90% gate with review and retake, and a tracked score.',
+      'In a real course, the screen practice would be a recording of the actual referral platform, and a subject-matter expert would check every line.',
+      'This is an HTML prototype. A full course would be built in Storyline 360 and published as SCORM for an LMS.',
+      'The pictures and voices were made with AI tools, and every frame and line was checked by hand.',
+    ],
+  },
+};
+
+</script>
+<script>
+/* The First Call - engine. Plays data.js on a 1280 x 720 stage, like a short film you take part in.
+   Built on the engine of Zulqar's earlier scenario prototypes (stage scaling, pausable clock, camera moves, voiced captions, bubbles,
+   feedback cards, player bar, menu) with new parts for this module: dialogue choices whose consequences play out,
+   a mock referral screen, a 90% quiz gate with review and retake, and a moment-by-moment debrief.
+   Storyline mapping: shots = slides with motion paths; voices = audio with closed captions; choices = buttons with states;
+   wrong picks = layers that show the consequence; the quiz = a question bank with a 90% result slide and retry;
+   medals and tracking = variables; the menu and player bar = the Storyline player. */
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const D = window.CHW_DATA;
+  const IMG = window.CHW_IMG || {}, VO = window.CHW_VO || {}, SFX = window.CHW_SFX || {};
+  const img = (id) => IMG[id] || `assets/img/${id}.webp`;
+  const stage = $('#stage'), camBox = $('#cam'), bubbles = $('#bubbles'), sayBox = $('#say'), dock = $('#dock'),
+    toastBox = $('#toast'), nextBtn = $('#next'), skipBtn = $('#skip'), overlays = $('#overlays'), menuLayer = $('#menuLayer'),
+    live = $('#live'), alertBox = $('#alert'), callHud = $('#callHud');
+
+  /* ---------- scale the stage like the Storyline player ---------- */
+  function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `translate(-50%, -50%) scale(${s})`; stage.dataset.s = s; }
+  addEventListener('resize', fit); fit();
+  stage.addEventListener('scroll', () => { if (stage.scrollTop || stage.scrollLeft) { stage.scrollTop = 0; stage.scrollLeft = 0; } });
+
+  /* ---------- a clock that can pause (play/pause and the menu stop everything, then resume where you were) ---------- */
+  let PAUSED = false; const timers = new Set(); let lastT = performance.now();
+  setInterval(() => {
+    const now = performance.now(), dt = now - lastT; lastT = now;
+    if (PAUSED) return;
+    for (const t of [...timers]) { t.left -= dt; if (t.left <= 0) { timers.delete(t); t.fn(); } }
+    tickCall(dt);
+  }, 40);
+  if (/[?&]qa=1/.test(location.search)) document.documentElement.classList.add('qa');
+  const FAST = /[?&]fast=1/.test(location.search) ? 0.25 : 1; // QA only: ?fast=1 runs the waits 4x faster
+  const after = (ms, fn) => { const t = { left: ms * FAST, fn }; timers.add(t); return t; };
+  const cancel = (t) => { if (t) timers.delete(t); };
+  const wait = (ms) => new Promise((r) => after(ms, r));
+
+  /* ---------- chapters: the client's four parts, in order ---------- */
+  const CH = [
+    { k: 'film', part: 'scene', name: 'Rosa and Jordan', img: 'f_kitchen' },
+    { k: 'lesson', part: 'lesson', name: 'Before the call', img: 'f_office' },
+    ...D.practice.map((p, i) => ({ k: 'decision', part: 'practice', i, id: p.id, name: p.title, img: p.img })),
+    { k: 'screen', part: 'practice', id: 'send', name: D.screen.title, img: 'j_desk' },
+    { k: 'close', part: 'practice', id: 'close', name: 'Close the call', img: 'end_fridge' },
+    { k: 'quiz', part: 'quiz', name: 'Quick check', img: 'f_office' },
+    { k: 'debrief', part: 'quiz', name: 'Debrief', img: 'end_fridge' },
+  ];
+  const NCH = CH.length;
+  const chIndex = (id) => CH.findIndex((c) => c.id === id);
+
+  /* ---------- state: what the learner did (feeds the debrief and the tracking) ---------- */
+  const RUN = { ch: 0, reach: 0, sound: true, cc: true, vol: 1, film: false, callMs: 0, onCall: false,
+    log: {}, medals: {}, quiz: { attempts: 0, last: null, passed: false, best: 0 }, started: null };
+  window.__chw = RUN;
+  let token = 0;
+  const alive = (t) => t === token;
+  let hintT = null, nudgeT = null;
+
+  /* ---------- pictures with a camera ---------- */
+  const layers = $$('#cam img');
+  let cur = null, curId = null;
+  function camMove(node, c, dur) {
+    node.getAnimations().forEach((a) => a.cancel());
+    node.style.transform = '';
+    if (!c || REDUCED) { node.style.transformOrigin = '50% 50%'; return; }
+    const [ox, oy] = c.o || [50, 50], [s0, s1] = c.s || [1, 1];
+    node.style.transformOrigin = `${ox}% ${oy}%`;
+    node.animate([{ transform: `scale(${s0})` }, { transform: `scale(${s1})` }], { duration: dur || 9000, easing: 'cubic-bezier(.3,0,.3,1)', fill: 'forwards' });
+  }
+  function show(id, opt = {}) {
+    if (curId === id && cur && !opt.again) { if (opt.cam) camMove(cur, opt.cam, opt.dur); return; }
+    const next = layers[0] === cur ? layers[1] : layers[0], prev = cur;
+    next.alt = (D.alt && D.alt[id]) || '';
+    camMove(next, opt.cam, opt.dur);
+    next.style.zIndex = 2; if (prev) prev.style.zIndex = 1;
+    const fade = opt.instant || REDUCED ? 0 : (opt.fade != null ? opt.fade : 650);
+    next.style.transition = `opacity ${fade}ms ease`;
+    next.classList.remove('on');
+    const go = () => { next.classList.add('on'); if (prev && prev !== next) prev.classList.remove('on'); };
+    next.onload = null;
+    if (next.src.endsWith(img(id)) && next.complete) requestAnimationFrame(go);
+    else { next.onload = () => { next.onload = null; requestAnimationFrame(go); }; next.src = img(id); }
+    cur = next; curId = id;
+    toastBox.dataset.at = (D.layout && D.layout[id]) || 'tc';
+  }
+  function dip() { if (!REDUCED) $('#flash').animate([{ opacity: 0 }, { opacity: 0.85 }, { opacity: 0 }], { duration: 900, easing: 'ease-in-out' }); }
+
+  /* ---------- sound ---------- */
+  let amb = null;
+  const V = (base) => base * RUN.vol;
+  function ambience(id) {
+    if (amb && amb.__id === id) return;
+    if (amb) { amb.pause(); amb = null; }
+    if (!id || !SFX[id]) return;
+    amb = new Audio(SFX[id]); amb.__id = id; amb.loop = true; amb.volume = V(0.16);
+    if (RUN.sound && !PAUSED) amb.play().catch(() => {});
+  }
+  const duck = (on) => { if (amb) amb.volume = V(on ? 0.06 : 0.16); };
+  function sfx(id, vol = 0.6) { if (!RUN.sound || !SFX[id]) return null; const a = new Audio(SFX[id]); a.volume = V(vol); a.play().catch(() => {}); return a; }
+  let actx = null;
+  function chime(kind) { // a soft three-note chime for a moment done well; one note for a step on the screen
+    if (!RUN.sound || !RUN.vol) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = actx.currentTime, notes = kind === 'big' ? [523, 659, 784, 1047] : kind === 'phase' ? [659, 880, 1319] : [988];
+      notes.forEach((f, i) => {
+        const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f;
+        const s = t0 + i * 0.1; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.13 * RUN.vol, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.7);
+        o.connect(g); g.connect(actx.destination); o.start(s); o.stop(s + 0.75);
+      });
+    } catch (e) { /* no audio context */ }
+  }
+
+  /* ---------- voices: every line has a clip keyed by speaker + normalized text (tools/vo.py) ---------- */
+  const norm = (t) => String(t).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const readMs = (text) => 900 + text.split(/\s+/).length * 300;
+  let speaking = null, speakFin = null;
+  function stopVoice() { if (speaking) { speaking.pause(); speaking = null; } if (speakFin) { const f = speakFin; speakFin = null; f(); } }
+  function clip(role, text) {
+    stopVoice();
+    const key = role + '|' + norm(text);
+    const est = Math.max(1300, (text.split(/\s+/).length / 2.6) * 1000);
+    let setDur; const dur = new Promise((r) => (setDur = r));
+    if (!RUN.sound || !VO[key]) {
+      const ms = Math.max(readMs(text), RUN.sound ? est : 0); setDur(ms);
+      return { done: new Promise((res) => { let fin = false; const f = () => { if (fin) return; fin = true; if (speakFin === f) speakFin = null; res(); }; speakFin = f; after(ms, f); }), dur };
+    }
+    const done = new Promise((res) => {
+      let fin = false, guard = null;
+      const a = new Audio(VO[key]); a.volume = RUN.vol;
+      const finish = () => { if (fin) return; fin = true; cancel(guard); if (speakFin === finish) speakFin = null; if (speaking === a) speaking = null; duck(false); res(); };
+      speaking = a; speakFin = finish; duck(true);
+      guard = after(est * 1.8 + 3000, finish);
+      a.onloadedmetadata = () => { if (isFinite(a.duration) && a.duration > 0) { setDur(a.duration * 1000); cancel(guard); guard = after(a.duration * 1000 + 1500, finish); } };
+      a.onended = finish; a.onerror = () => { setDur(est); finish(); };
+      if (!PAUSED) a.play().catch(() => { setDur(est); cancel(guard); guard = after(est, finish); });
+    });
+    return { done, dur };
+  }
+
+  /* ---------- words on screen ---------- */
+  function say(text, kind, label) {
+    live.textContent = (label ? label + ': ' : '') + text;
+    if (!RUN.cc && kind !== 'ask') { hideSay(); return; }
+    sayBox.className = 'on ' + (kind || '');
+    sayBox.innerHTML = `${label ? `<span class="who">${esc(label)}</span>` : ''}<p>${esc(text)}</p>`;
+  }
+  const hideSay = () => { sayBox.className = ''; sayBox.innerHTML = ''; };
+  function bubble(line) {
+    const p = D.people[line.who] || { name: line.who };
+    live.textContent = `${p.name}: ${line.text}`;
+    if (!RUN.cc) return null;
+    const cls = line.who === 'sam' ? ' device' : line.who === 'rosa' && RUN.onCall ? ' phone' : line.who === 'denise' ? ' mentor' : '';
+    const b = el('div', 'bubble' + cls);
+    b.innerHTML = `<span class="who">${esc(p.name)}</span>${esc(line.text)}`;
+    const [x, y, tail] = line.at || [50, 10, 'b'];
+    b.classList.add('tail-' + (tail || 'b'));
+    if (tail === 'r' || tail === 'br') b.style.right = (100 - x) + '%'; else b.style.left = x + '%';
+    if (line.w) b.style.maxWidth = line.w + 'px';
+    b.style.top = y + '%';
+    bubbles.appendChild(b);
+    return b;
+  }
+  const clearBubbles = () => { bubbles.innerHTML = ''; };
+
+  async function speak(line, t, opt = {}) {
+    if (!alive(t)) return false;
+    const who = line.who || 'nar';
+    if (line.hangup) { onCall(false); sfx('click', 0.5); }
+    if (line.later) { // a jump forward in time: the call is over in this version of events
+      onCall(false); stage.querySelectorAll('.later').forEach((n) => n.remove());
+      stage.appendChild(el('div', 'later', esc(line.later)));
+    }
+    if (line.img) { show(line.img, { cam: line.cam || { o: [50, 45], s: [1, 1.05] }, dur: 10000 }); if (line.hold) { await wait(line.hold); if (!alive(t)) return false; } }
+    if (line.sfx) sfx(line.sfx, 0.55);
+    clearBubbles();
+    if (who === 'nar') say(line.text, opt.kind || 'nar');
+    else if (who === 'jordan') say(line.text, 'you', D.people.jordan.label);
+    else if (!line.at) say(line.text, who, D.people[who].name);
+    else { hideSay(); bubble(line); }
+    const c = clip(who, line.text);
+    await c.done;
+    if (!alive(t)) return false;
+    await wait(opt.pause != null ? opt.pause : (line.after || 450));
+    return alive(t);
+  }
+  async function lines(ls, t) { for (const l of ls || []) { if (!(await speak(l, t))) return false; } return true; }
+  const narrate = (text, t, opt) => speak({ who: 'nar', text }, t, opt);
+
+  /* ---------- Denise's feedback card ---------- */
+  const TITLE = { ok: 'Good call', near: 'Good thought, but…', try: 'Not quite', hint: 'Here’s a hint' };
+  function toast(tone, text, title) {
+    toastBox.className = 'on ' + tone;
+    toastBox.innerHTML = `<span class="av" aria-hidden="true"><img src="${img('p_denise')}" alt=""></span><div><b>${esc(title || TITLE[tone])}<small>Denise</small></b><p>${esc(text)}</p></div>`;
+    (tone === 'try' ? alertBox : live).textContent = `Denise: ${title || TITLE[tone]}. ${text}`;
+  }
+  const hideToast = () => { toastBox.className = ''; toastBox.innerHTML = ''; };
+  async function feedback(tone, text, t, title) { hideSay(); clearBubbles(); toast(tone, text, title); const c = clip('denise', text); await c.done; return alive(t); }
+
+  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const REDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>';
+  let nextFn = null;
+  function showNext(label, fn, retry) {
+    hideDock(); clearTimeout(nudgeT);
+    nextBtn.innerHTML = `<span>${esc(label || 'Next')}</span> ${retry ? REDO : ARROW}`; nextFn = fn;
+    nextBtn.className = 'btn';
+    void nextBtn.offsetWidth; nextBtn.className = 'btn on' + (retry ? ' retry' : '');
+    nudgeT = setTimeout(() => nextBtn.classList.add('nudge'), 1500);
+    setTimeout(() => nextBtn.focus({ preventScroll: true }), 80);
+  }
+  const hideNext = () => { nextBtn.className = 'btn'; nextFn = null; clearTimeout(nudgeT); };
+  nextBtn.addEventListener('click', () => { if (!nextFn || PAUSED) return; const f = nextFn; hideNext(); f(); });
+
+  function openDock(label, mode) {
+    dock.className = 'on' + (mode ? ' ' + mode : '');
+    dock.innerHTML = `<div class="head" tabindex="-1">${esc(label)}</div><div class="cards" role="group" aria-label="${esc(label)}"></div>`;
+    setTimeout(() => { const h = dock.querySelector('.head'); if (h) h.focus({ preventScroll: true }); }, 80);
+    return dock.querySelector('.cards');
+  }
+  const hideDock = () => { dock.className = ''; dock.innerHTML = ''; };
+
+  /* ---------- the four parts in the top bar ---------- */
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const STAR = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>';
+  $('#parts').innerHTML = D.parts.map((p) => `<div class="st" data-k="${p.k}">${CHECK.replace('aria-hidden', 'class="ck" aria-hidden')}${esc(p.name)}</div>`).join('');
+  function setPart(k) {
+    const order = D.parts.map((p) => p.k), j = order.indexOf(k);
+    $$('#parts .st').forEach((s) => {
+      const i = order.indexOf(s.dataset.k);
+      s.classList.toggle('on', i === j); s.classList.toggle('done', j > i);
+      s.setAttribute('aria-current', i === j ? 'step' : 'false');
+    });
+  }
+  function setTop(on) {
+    $('#top').style.visibility = on ? 'visible' : 'hidden';
+    stage.classList.toggle('noplayer', !on);
+  }
+  function paintMedals() {
+    $('#medals').innerHTML = Object.entries(RUN.medals).map(([id, m]) => `<i class="${m}" title="${esc(m)}" aria-label="${esc(m)} medal">${STAR}</i>`).join('');
+  }
+  async function medal(id, name, t) {
+    const lg = RUN.log[id] || {}, kind = lg.tries && lg.tries.length ? 'silver' : 'gold';
+    RUN.medals[id] = kind;
+    const b = el('div', 'medal ' + kind, `<div class="disc">${STAR}</div><div class="m-sub">${esc(name)}<small>${kind === 'gold' ? 'Gold: right the first time' : 'Silver: right after a retry'}</small></div>`);
+    b.setAttribute('role', 'status'); stage.appendChild(b); chime('phase'); sfx(kind === 'gold' ? 'gold' : 'silver', 0.5);
+    live.textContent = `${kind === 'gold' ? 'Gold' : 'Silver'} medal: ${name}.`;
+    await wait(REDUCED ? 900 : 1700);
+    b.remove(); paintMedals();
+    return alive(t);
+  }
+
+  /* the call indicator counts up while Jordan is on the phone (it never times anything) */
+  function tickCall(dt) {
+    if (!RUN.onCall) return;
+    RUN.callMs += dt;
+    const s = Math.floor(RUN.callMs / 1000);
+    const tm = callHud.querySelector('.tm'); if (tm) tm.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function onCall(on) { RUN.onCall = on; callHud.classList.toggle('on', on); }
+
+  function clearStage() {
+    cancel(hintT); stopVoice(); clearBubbles(); hideSay(); hideToast(); hideDock(); hideNext();
+    stage.querySelectorAll('.medal,.act-tag,.later,.scene-card,.callcard').forEach((n) => n.remove());
+  }
+
+  /* ---------- flow ---------- */
+  async function go(i, opt = {}) {
+    RUN.ch = i; token++;
+    const t = token;
+    clearStage(); overlays.innerHTML = '';
+    const c = CH[i];
+    RUN.reach = Math.max(RUN.reach, i);
+    setTop(true); setPart(c.part); paintSeek();
+    onCall(c.k === 'decision' || c.k === 'close');
+    ambience(c.k === 'lesson' || c.k === 'quiz' || c.k === 'debrief' || c.k === 'screen' ? 'amb_office' : 'amb_home');
+    filmMode(false);
+    CHAPTER[c.k](c, t, opt);
+  }
+  const nextCh = () => go(RUN.ch + 1);
+
+  function filmMode(on) { RUN.film = on; stage.classList.toggle('film', on); }
+
+  const CHAPTER = {
+    /* 1. Scene: a short letterboxed film */
+    async film(c, t) {
+      filmMode(true); onCall(false);
+      const first = D.film[0];
+      show(first.img, { cam: first.cam, instant: true, dur: 12000, again: true });
+      const card = el('div', 'scene-card', `<div class="n">${esc(D.eyebrow)}</div><h2>${esc(D.title)}</h2><div class="k">${esc(D.people.rosa.name)} and ${esc(D.people.jordan.name)}</div>`);
+      stage.appendChild(card); live.textContent = `${D.title}.`;
+      await wait(REDUCED ? 600 : 3000);
+      if (!alive(t)) return;
+      card.remove();
+      for (const line of D.film) { if (!(await speak(line, t, { kind: 'film', pause: 600 }))) return; }
+      endFilm(t);
+    },
+
+    /* 2. Lesson: Denise's three steps, built in as she says each one */
+    async lesson(c, t) {
+      show('f_office', { cam: { o: [80, 30], s: [1.05, 1.12] }, dur: 30000 });
+      const L = D.lesson;
+      overlays.innerHTML = `<div class="overlay lesson" role="region" aria-label="Lesson: ${esc(L.title)}">
+        <div class="pane"><div class="eyebrow">Lesson · Before the call</div><h2>${esc(L.title)}</h2>
+          <div class="steps">${L.steps.map((s, i) => `<div class="stp" data-i="${i}"><div class="num">${i + 1}</div><div><h3>${esc(s.head)}</h3><p>${esc(s.sub)}</p></div></div>`).join('')}</div>
+</div>
+        <div class="portrait"><img src="${img('f_office')}" alt="Denise, a senior community health worker"><div class="nm">Denise<small>Senior community health worker</small></div>
+          <div class="cap" aria-hidden="true"><span></span></div></div>
+      </div>`;
+      const cap = overlays.querySelector('.cap span');
+      const dsay = async (text) => { cap.textContent = RUN.cc ? text : ''; live.textContent = 'Denise: ' + text; const k = clip('denise', text); await k.done; return alive(t); };
+      for (const [i, s] of L.steps.entries()) {
+        const row = overlays.querySelector(`.stp[data-i="${i}"]`);
+        overlays.querySelectorAll('.stp.show').forEach((r) => { r.classList.remove('show'); r.classList.add('seen'); });
+        row.classList.add('show'); chime('find');
+        if (!(await dsay(s.line))) return;
+        await wait(500); if (!alive(t)) return;
+      }
+      overlays.querySelectorAll('.stp').forEach((r) => { r.classList.remove('show'); r.classList.add('seen'); });
+      await wait(700); if (!alive(t)) return;
+      // back to Jordan's desk: Rosa's number is on his screen, with a real Call button, while Denise says so
+      overlays.innerHTML = '';
+      show('f_office', { cam: { o: [38, 38], s: [1.0, 1.06] }, dur: 14000, again: true });
+      const C = L.callCard;
+      const PHONE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>';
+      const card = el('div', 'callcard', `<div class="cc-head">${esc(C.head)}</div>
+        <div class="cc-who"><div class="cc-av" aria-hidden="true">RM</div><div><div class="cc-nm">${esc(C.name)}</div><div class="cc-sub">${esc(C.sub)}</div></div></div>
+        <div class="cc-num">${esc(C.number)}</div><div class="cc-tag">${esc(C.tag)}</div>
+        <button class="cc-call" type="button">${PHONE}<span>${esc(C.button)}</span></button>
+        <div class="cc-state" aria-live="polite"></div>`);
+      card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'Your call list');
+      stage.appendChild(card);
+      const callBtn = card.querySelector('.cc-call'), state = card.querySelector('.cc-state');
+      setTimeout(() => { if (callBtn.isConnected) callBtn.focus({ preventScroll: true }); }, 120);
+      let calling = false;
+      callBtn.addEventListener('click', async () => {
+        if (calling || PAUSED) return; calling = true; token++; const t2 = token;
+        stopVoice(); hideSay();
+        callBtn.disabled = true; card.classList.add('calling');
+        callBtn.querySelector('span').textContent = 'Calling…'; state.textContent = 'Dialing ' + C.number;
+        sfx('dial', 0.5); await wait(1500); if (!alive(t2)) return;
+        state.textContent = 'Ringing…'; sfx('ring', 0.5); await wait(2600); if (!alive(t2)) return;
+        card.classList.add('connected'); callBtn.querySelector('span').textContent = 'Connected'; state.textContent = 'Rosa picked up';
+        await wait(700); if (!alive(t2)) return;
+        go(RUN.ch + 1, { called: true });
+      });
+      if (!(await speak({ who: 'denise', text: L.close }, t))) return;
+      if (!calling) callBtn.classList.add('nudge');
+    },
+
+    /* 3. Practice: a moment in the call, with choices that play out */
+    async decision(c, t, opt) {
+      const st = D.practice[c.i];
+      const lg = RUN.log[st.id] || (RUN.log[st.id] = { tries: [], ok: false, first: null });
+      show(st.img, { cam: { o: [45, 40], s: [1, 1.04] }, dur: 12000, again: true });
+      if (!opt.retry) {
+        if (c.i === 0 && !opt.called) { sfx('dial', 0.5); await wait(1500); if (!alive(t)) return; sfx('ring', 0.5); await wait(2600); if (!alive(t)) return; }
+        if (!(await lines(st.pre, t))) return;
+      } else {
+        const last = st.pre[st.pre.length - 1];
+        await wait(400); if (!alive(t)) return;
+        if (!(await speak(last, t))) return;
+      }
+      clearBubbles(); hideSay();
+      // choices sit in a row along the bottom, like dialogue choices in a game, so no face is ever covered
+      const cards = openDock(st.ask, 'row');
+      live.textContent = st.ask;
+      const L = 'ABC';
+      st.options.forEach((o, i) => {
+        const b = el('button', 'card-btn ' + o.kind); b.type = 'button';
+        const icon = o.kind === 'do' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>' : L[i];
+        b.innerHTML = `<span class="ic" aria-hidden="true">${icon}</span><span class="lbl">${esc(o.label)}</span>`;
+        b.setAttribute('aria-label', (o.kind === 'do' ? 'Do: ' : 'Say: ') + o.label);
+        if (lg.tries.includes(i)) { b.classList.add('picked'); b.disabled = true; b.setAttribute('aria-label', b.getAttribute('aria-label') + '. Tried already.'); }
+        b.addEventListener('click', () => { if (!b.disabled && !PAUSED) pick(o, i); });
+        cards.appendChild(b);
+      });
+      const askClip = clip('nar', st.ask);
+      const pick = async (o, i) => {
+        token++; const t2 = token; // a pick starts its own run, so the question's voice stops cleanly
+        stopVoice();
+        if (lg.first == null) lg.first = i;
+        hideDock(); hideSay();
+        if (o.kind === 'say') { if (!(await speak({ who: 'jordan', text: o.label }, t2))) return; }
+        else {
+          sfx('click', 0.6);
+          const tag = el('div', 'act-tag', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>${esc(o.label.replace(/\.$/, ''))}`);
+          stage.appendChild(tag); live.textContent = 'You: ' + o.label;
+          await wait(1800); tag.remove(); if (!alive(t2)) return;
+        }
+        if (o.tone !== 'ok' && o.play.some((l) => l.img)) dip();
+        if (!(await lines(o.play, t2))) return;
+        if (o.tone === 'ok') {
+          lg.ok = true;
+          if (!(await feedback('ok', o.fb, t2))) return;
+          hideToast();
+          if (!(await medal(st.id, st.medal, t2))) return;
+          if (RUN.returnTo != null) { const q = RUN.returnTo; RUN.returnTo = null; showNext('Back to the quick check', () => go(q)); }
+          else showNext(st.nextLabel || 'Next', nextCh);
+        } else {
+          lg.tries.push(i);
+          if (!(await feedback(o.tone, o.fb, t2))) return;
+          showNext('Try that moment again', () => go(RUN.ch, { retry: true }), true);
+        }
+      };
+      await askClip.done;
+    },
+
+    /* the mock referral screen: click-through practice with hints that never dead-end */
+    async screen(c, t) {
+      const S = D.screen;
+      const lg = RUN.log.send || (RUN.log.send = { tries: [], ok: false, first: null });
+      show('j_desk', { cam: { o: [40, 40], s: [1, 1.04] } });
+      const state = { need: null, program: null, consent: false, follow: null };
+      overlays.innerHTML = `<div class="screen" role="region" aria-label="Practice referral screen with sample data">
+        <div class="sbar"><span class="pill">Practice screen · sample data</span><span class="crumb">Members › ${esc(S.member.name)} › New referral</span><span class="oncall"><i></i>Still on the call with Rosa</span></div>
+        <div class="body">
+          <aside><div class="who"><div class="av" aria-hidden="true">RM</div><div><div class="nm">${esc(S.member.name)}</div><div class="id">${esc(S.member.id)}</div></div></div>
+            <div class="found"><b>Needs found today</b><span>Utilities: shutoff on the 14th</span><span>Food: short at month end</span></div>
+            <div class="sum" aria-label="Referral so far">
+              <div data-k="need"><i aria-hidden="true"></i><span><b>Need</b><span class="v">Not chosen</span></span></div>
+              <div data-k="program"><i aria-hidden="true"></i><span><b>Program</b><span class="v">Not chosen</span></span></div>
+              <div data-k="consent"><i aria-hidden="true"></i><span><b>Consent</b><span class="v">Not recorded</span></span></div>
+              <div data-k="follow"><i aria-hidden="true"></i><span><b>Follow-up</b><span class="v">Not set</span></span></div>
+            </div></aside>
+          <main><div class="hd"><span class="stepn"></span><h3 class="sq"></h3></div><div class="area"></div>
+            <div class="coach"><span class="cav" aria-hidden="true"><img src="${img('p_denise')}" alt=""></span><span class="q"></span><button class="btn amber" type="button" id="showMe">Show me</button></div></main>
+        </div>
+        <div class="scap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>${esc(S.caption)}</div>
+      </div>`;
+      const scr = overlays.querySelector('.screen'), area = scr.querySelector('.area'), q = scr.querySelector('.coach .q');
+      const setSum = (k, v) => { const row = scr.querySelector(`.sum [data-k="${k}"]`); row.classList.add('set'); row.querySelector('i').innerHTML = '&#10003;'; row.querySelector('.v').textContent = v; };
+      let step = 0, target = null, hinted = false;
+      const arm = () => { cancel(hintT); hintT = after(14000, () => hint(false)); };
+      const hint = async (asked) => {
+        if (!target || !alive(t)) return;
+        target.classList.add('target-hint'); hinted = true;
+        if (!lg.tries.includes('hint:' + step) && !asked) lg.tries.push('hint:' + step);
+        if (asked && !lg.tries.includes('hint:' + step)) lg.tries.push('hint:' + step);
+        q.textContent = S.steps[step].hint; live.textContent = 'Denise: ' + S.steps[step].hint;
+        const k = clip('denise', S.steps[step].hint); await k.done;
+      };
+      scr.querySelector('#showMe').addEventListener('click', () => { if (!PAUSED) hint(true); });
+      const wrong = async (node, text) => {
+        node.classList.remove('no'); void node.offsetWidth; node.classList.add('no');
+        if (!lg.tries.includes('wrong:' + step)) lg.tries.push('wrong:' + step);
+        q.textContent = text; live.textContent = 'Denise: ' + text;
+        const k = clip('denise', text); await k.done; arm();
+      };
+      const advance = async () => {
+        cancel(hintT); chime('find'); step++;
+        if (step >= S.steps.length) return finish();
+        await wait(350); if (alive(t)) render();
+      };
+      const render = () => {
+        const s = S.steps[step]; hinted = false;
+        scr.querySelector('.stepn').textContent = `Step ${step + 1} of ${S.steps.length}`;
+        scr.querySelector('.sq').textContent = s.ask; q.textContent = 'Stuck? I can show you.';
+        area.innerHTML = '';
+        if (s.k === 'need') {
+          const box = el('div', 'chips'); area.appendChild(box);
+          S.needs.forEach((n) => {
+            const b = el('button', 'chipb', esc(n)); b.type = 'button';
+            b.addEventListener('click', () => { if (PAUSED) return; if (n !== 'Utilities') return wrong(b, s.wrong); b.classList.add('sel'); state.need = n; setSum('need', n); advance(); });
+            box.appendChild(b); if (n === 'Utilities') target = b;
+          });
+        } else if (s.k === 'program') {
+          const box = el('div', 'progs'); area.appendChild(box);
+          S.programs.forEach((p) => {
+            const b = el('button', 'prog', `<span class="pn">${esc(p.name)} <span class="smp">(sample)</span></span><span class="pd">${esc(p.desc)}</span><span class="pt">${esc(p.tag)}</span>`); b.type = 'button';
+            b.addEventListener('click', () => { if (PAUSED) return; if (p.id !== 'energy') return wrong(b, s.wrong); b.classList.add('sel'); state.program = p.name; setSum('program', p.name); advance(); });
+            box.appendChild(b); if (p.id === 'energy') target = b;
+          });
+        } else if (s.k === 'consent') {
+          const b = el('button', 'consent', `<span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span>${esc(S.consent)}</span>`);
+          b.type = 'button'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', 'false');
+          b.addEventListener('click', () => { if (PAUSED || state.consent) return; state.consent = true; b.classList.add('sel'); b.setAttribute('aria-checked', 'true'); setSum('consent', 'By phone, today'); advance(); });
+          area.appendChild(b); target = b;
+        } else if (s.k === 'follow') {
+          const box = el('div', 'chips'); area.appendChild(box);
+          S.follow.forEach((f) => {
+            const b = el('button', 'chipb', `${esc(f.label)}<small>${esc(f.sub)}</small>`); b.type = 'button';
+            b.addEventListener('click', () => { if (PAUSED) return; if (!f.ok) return wrong(b, s.wrong); b.classList.add('sel'); state.follow = f.label; setSum('follow', f.label); advance(); });
+            box.appendChild(b); if (f.ok) target = b;
+          });
+        } else if (s.k === 'send') {
+          const b = el('button', 'btn sendb', `Send referral ${ARROW}`); b.type = 'button';
+          b.addEventListener('click', () => { if (PAUSED) return; sfx('click', 0.6); advance(); });
+          area.appendChild(b); target = b;
+        }
+        live.textContent = s.ask;
+        setTimeout(() => { const f = area.querySelector('button'); if (f && f.isConnected && !overlays.contains(document.activeElement)) f.focus({ preventScroll: true }); }, 80);
+        if (intro) { // the intro is said with the screen already up, so every instruction has its control in view
+          intro = false; const at = step; q.textContent = S.intro; live.textContent = S.intro;
+          clip('nar', S.intro).done.then(() => { if (!alive(t) || step !== at) return; q.textContent = 'Stuck? I can show you.'; live.textContent = s.ask; clip('nar', s.ask); arm(); });
+          return;
+        }
+        clip('nar', s.ask); arm();
+      };
+      let intro = true;
+      const finish = async () => {
+        lg.ok = true; if (lg.first == null) lg.first = 0;
+        scr.querySelector('.stepn').textContent = 'Done';
+        scr.querySelector('.sq').textContent = 'Referral sent';
+        area.innerHTML = `<div class="sent">${CHECK.replace('stroke-width="3"', 'stroke-width="2.6"')}<div><b>Sent to Riverside Energy Help (sample)</b>Status: Sent · Consent recorded · Follow-up: ${esc(state.follow)}</div></div>`;
+        scr.querySelector('#showMe').style.display = 'none'; q.textContent = S.done; live.textContent = S.done;
+        sfx('sent', 0.5);
+        const k = clip('nar', S.done); await k.done; if (!alive(t)) return;
+        // the medal for this step: gold with no wrong clicks and no hints
+        if (!(await medal('send', S.medal, t))) return;
+        const back = el('button', 'btn sendb nudge', `Back to the call ${ARROW}`); back.type = 'button';
+        if (RUN.returnTo != null) back.innerHTML = `Back to the quick check ${ARROW}`;
+        back.addEventListener('click', () => { if (PAUSED) return; if (RUN.returnTo != null) { const q = RUN.returnTo; RUN.returnTo = null; go(q); } else nextCh(); });
+        area.appendChild(back); setTimeout(() => back.focus({ preventScroll: true }), 60);
+      };
+      render();
+    },
+
+    /* closing the call */
+    async close(c, t) {
+      show('r_yes', { cam: { o: [45, 40], s: [1, 1.05] } });
+      if (!(await lines(D.close, t))) return;
+      clearBubbles(); hideSay(); onCall(false);
+      // Denise asks for the note, and the note is on screen with a control for each part she names
+      const N = D.note;
+      show(N.img, { cam: { o: [60, 40], s: [1, 1.05] } });
+      const added = new Set();
+      overlays.innerHTML = `<div class="overlay note"><div class="card notecard" role="dialog" aria-labelledby="nt">
+        <div class="eyebrow">${esc(N.meta)}</div><h2 id="nt">${esc(N.title)}</h2>
+        <div class="dline"><img src="${img('p_denise')}" alt=""><p><b>Denise</b>${esc(N.line)}</p></div>
+        <div class="nrows">${N.rows.map((r, i) => `<div class="nrow" data-i="${i}"><div class="nl">${esc(r.label)}</div><div class="nt">Not added yet</div>
+          <button class="btn ghost nadd" type="button" aria-label="Add ${esc(r.label.toLowerCase())}">Add</button></div>`).join('')}</div>
+        <div class="row end nfoot"><span class="meta nhint">${esc(N.hint)}</span><button class="btn" type="button" id="nSave" disabled>Save note</button></div>
+      </div></div>`;
+      const box = overlays.querySelector('.notecard'), save = box.querySelector('#nSave');
+      box.querySelectorAll('.nadd').forEach((b) => b.addEventListener('click', () => {
+        if (PAUSED) return;
+        const row = b.closest('.nrow'), i = +row.dataset.i;
+        row.querySelector('.nt').textContent = N.rows[i].text; row.classList.add('done'); b.remove(); added.add(i); chime('find');
+        live.textContent = N.rows[i].label + ': ' + N.rows[i].text;
+        if (added.size === N.rows.length) { save.disabled = false; save.classList.add('nudge'); save.focus({ preventScroll: true }); }
+        else { const nb = box.querySelector('.nadd'); if (nb) nb.focus({ preventScroll: true }); }
+      }));
+      save.addEventListener('click', () => {
+        if (PAUSED || save.disabled) return;
+        stopVoice(); sfx('sent', 0.45);
+        box.querySelector('.nhint').textContent = N.saved; live.textContent = N.saved;
+        const back = RUN.returnTo != null;
+        const go2 = el('button', 'btn nudge', `${back ? 'Back to the quick check' : 'Start the quick check'} ${ARROW}`); go2.type = 'button';
+        go2.addEventListener('click', () => { if (PAUSED) return; if (RUN.returnTo != null) { const q = RUN.returnTo; RUN.returnTo = null; go(q); } else nextCh(); });
+        save.replaceWith(go2); go2.focus({ preventScroll: true });
+      });
+      setTimeout(() => { const f = box.querySelector('.nadd'); if (f) f.focus({ preventScroll: true }); }, 120);
+      live.textContent = 'Denise: ' + N.line;
+      clip('denise', N.line);
+    },
+
+    /* 4. Quiz: all five right to pass (90%), review what you missed, retake in a new order */
+    async quiz(c, t) {
+      show('f_office', { cam: { o: [50, 40], s: [1.08, 1.08] }, instant: true });
+      onCall(false);
+      const Q = D.quiz;
+      RUN.quiz.attempts++;
+      const first = RUN.quiz.attempts === 1;
+      // attempt 1: the order in data.js with the right answers spread over A, B and C; retakes: a new random order
+      const PERM1 = [[1, 0, 2], [0, 2, 1], [2, 1, 0], [1, 2, 0], [2, 0, 1]];
+      const shuffle = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+      let items = Q.items.map((it, i) => ({ ...it, order: first ? PERM1[i % PERM1.length] : shuffle([0, 1, 2]) }));
+      if (!first) { let s = shuffle(items); if (s.map((x) => x.id).join() === items.map((x) => x.id).join()) s = s.reverse(); items = s; }
+      const answers = [];
+      overlays.innerHTML = `<div class="overlay quiz"><div class="card" role="dialog" aria-modal="false" aria-labelledby="qq"></div></div>`;
+      const card = overlays.querySelector('.card');
+      if (first) clip('nar', Q.intro);
+      const renderQ = (n) => {
+        const it = items[n];
+        card.innerHTML = `<div class="qhead"><div class="eyebrow">Quick check · Question ${n + 1} of ${items.length}</div>
+            <div class="qdots" aria-hidden="true">${items.map((_, j) => `<i class="${j < n ? 'done' : j === n ? 'on' : ''}"></i>`).join('')}</div></div>
+          ${first && n === 0 ? `<p class="qintro">${esc(Q.intro)}</p>` : ''}<div class="qtext" id="qq">${esc(it.q)}</div>
+          <div class="qopts" role="radiogroup" aria-labelledby="qq">${it.order.map((oi, j) => `<button class="qopt" type="button" role="radio" aria-checked="false" data-o="${oi}"><span class="ic" aria-hidden="true">${'ABC'[j]}</span><span>${esc(it.options[oi].t)}</span></button>`).join('')}</div>
+          <div class="qfoot"><span class="meta">Pass mark: 90%. ${RUN.quiz.attempts > 1 ? `Attempt ${RUN.quiz.attempts}.` : 'You can retake it.'}</span><button class="btn" type="button" id="qNext" disabled>${n < items.length - 1 ? 'Next question' : 'See my result'} ${ARROW}</button></div>`;
+        let sel = null; const nb = card.querySelector('#qNext');
+        card.querySelectorAll('.qopt').forEach((b) => b.addEventListener('click', () => {
+          card.querySelectorAll('.qopt').forEach((x) => { x.classList.remove('sel'); x.setAttribute('aria-checked', 'false'); });
+          b.classList.add('sel'); b.setAttribute('aria-checked', 'true'); sel = +b.dataset.o; nb.disabled = false;
+        }));
+        nb.addEventListener('click', () => {
+          if (sel == null || PAUSED) return;
+          stopVoice(); answers[n] = { id: it.id, ok: !!it.options[sel].ok, it };
+          if (n < items.length - 1) renderQ(n + 1); else result();
+        });
+        hideSay(); live.textContent = `Question ${n + 1}. ${it.q}`;
+        setTimeout(() => { const f = card.querySelector('.qopt'); if (f) f.focus({ preventScroll: true }); }, 60);
+        if (n > 0 || !first) clip('nar', it.q);
+      };
+      const result = async () => {
+        const right = answers.filter((a) => a.ok).length, pct = Math.round((right / items.length) * 100), pass = pct >= Q.pass * 100;
+        RUN.quiz.last = pct; RUN.quiz.best = Math.max(RUN.quiz.best, pct); if (pass) RUN.quiz.passed = true;
+        const missed = answers.filter((a) => !a.ok);
+        card.innerHTML = `<div class="eyebrow">Quick check · Your result</div>
+          <div class="score"><div class="ringS ${pass ? '' : 'fail'}" style="--v:0"><span>${pct}%</span></div>
+            <div class="txt"><h2>${pass ? 'Passed. The next video is open.' : 'Not yet. You need 90% to go on.'}</h2>
+            <p>You got ${right} of ${items.length} right. ${pass ? 'Your score is recorded.' : 'Review what you missed, then try again. The questions come back in a new order.'}</p></div></div>
+          ${pass ? '' : `<div class="review" aria-label="What to review">${missed.map((a) => `<div class="rv"><b>${esc(a.it.q)}</b><p class="why">${esc(a.it.why)}</p><button class="linkb" type="button" data-from="${a.it.from}">Replay that moment in the call</button></div>`).join('')}</div>`}
+          <div class="dline"><img src="${img('p_denise')}" alt=""><p><b>Denise</b>${esc(pass ? Q.passLine : Q.failLine)}</p></div>
+          <div class="row end" style="margin-top:16px">${pass ? `<button class="btn" type="button" id="qDone">See your debrief ${ARROW}</button>` : `<button class="btn amber" type="button" id="qRetry">Try the check again ${REDO}</button>`}</div>`;
+        const ring = card.querySelector('.ringS');
+        requestAnimationFrame(() => { let v = 0; const step = () => { v = Math.min(pct, v + 4); ring.style.setProperty('--v', v); if (v < pct) requestAnimationFrame(step); }; step(); });
+        setTimeout(() => ring.style.setProperty('--v', pct), 1500);
+        if (pass) { chime('big'); sfx('gold', 0.45); }
+        card.querySelectorAll('.linkb').forEach((b) => b.addEventListener('click', () => { const ci = chIndex(b.dataset.from); if (ci >= 0) { RUN.returnTo = RUN.ch; go(ci, { review: true }); } }));
+        const done = card.querySelector('#qDone'), retry = card.querySelector('#qRetry');
+        if (done) done.addEventListener('click', () => go(RUN.ch + 1));
+        if (retry) retry.addEventListener('click', () => go(RUN.ch));
+        setTimeout(() => { const f = done || retry; if (f && f.isConnected) f.focus({ preventScroll: true }); }, 80);
+        live.textContent = `${pct} percent. ${pass ? 'Passed.' : 'Not passed yet.'}`;
+        clip('denise', pass ? Q.passLine : Q.failLine);
+      };
+      renderQ(0);
+    },
+
+    /* debrief: your call next to a strong call, then what the LMS would record */
+    async debrief(c, t) {
+      show('end_fridge', { cam: { o: [50, 45], s: [1.06, 1.06] }, instant: true });
+      onCall(false);
+      const rows = [...D.practice.map((p) => ({ id: p.id, title: p.title, strong: p.strong, p })), { id: 'send', title: D.screen.title, strong: D.screen.strong }];
+      const desc = (r) => {
+        const lg = RUN.log[r.id];
+        if (!lg || !lg.ok) return { cls: 'none', you: 'Not played yet', sub: '' };
+        if (r.id === 'send') {
+          const n = lg.tries.length;
+          const h = lg.tries.filter((x) => x.startsWith('hint')).length, w = lg.tries.filter((x) => x.startsWith('wrong')).length;
+          const nn = (k, one, many) => (k === 0 ? 'no ' + many : k === 1 ? 'one ' + one : k + ' ' + many);
+          return { cls: RUN.medals.send || 'gold', you: n ? 'Sent it, with some help' : 'Sent it on your own', sub: n ? `Used ${nn(h, 'hint', 'hints')}, with ${nn(w, 'wrong click', 'wrong clicks')}` : 'No hints and no wrong clicks' };
+        }
+        const o = r.p.options[lg.first];
+        return { cls: RUN.medals[r.id] || 'gold', you: `“${o.label}”`, sub: lg.tries.length ? `Then found the strong move after ${lg.tries.length > 1 ? lg.tries.length + ' tries' : 'one more try'}` : 'Right the first time' };
+      };
+      const q = RUN.quiz;
+      const LOCKO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
+      const LOCKC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+      const gold = Object.values(RUN.medals).filter((m) => m === 'gold').length, silver = Object.values(RUN.medals).filter((m) => m === 'silver').length;
+      const table = `<div class="eyebrow">Debrief · 1 of 2</div><h2 id="db">${esc(D.debrief.intro)}</h2>
+        <div class="dgrid" role="table" aria-label="Your choices next to a strong call">
+          <div class="h" role="columnheader">Moment</div><div class="h" role="columnheader">What you did first</div><div class="h" role="columnheader">A strong call</div>
+          ${rows.map((r) => { const d = desc(r); return `<div class="m" role="cell"><i class="${d.cls}" aria-hidden="true">${d.cls === 'none' ? '' : STAR}</i>${esc(r.title)}</div><div class="you" role="cell">${esc(d.you)}${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</div><div class="strong" role="cell">${esc(r.strong)}</div>`; }).join('')}
+        </div>
+        <div class="row end" style="margin-top:16px"><button class="btn" type="button" id="dNext">See your result ${ARROW}</button></div>`;
+      const result = `<div class="eyebrow">Debrief · 2 of 2</div><h2 id="db">${q.passed ? 'You passed, and the next video is open' : 'Pass the quick check to open the next video'}</h2>
+        <div class="dbottom">
+          <div class="lms" aria-label="What the LMS would record"><b>What the LMS would record</b>
+            <dl><dt>Completion</dt><dd>${q.passed ? 'Completed' : 'Incomplete'}</dd><dt>Result</dt><dd>${q.passed ? 'Passed' : 'Not passed yet'}</dd>
+            <dt>Score</dt><dd>${q.last != null ? q.last + '%' : 'Not taken'}</dd><dt>Quiz attempts</dt><dd>${q.attempts}</dd>
+            <dt>Medals</dt><dd>${gold} gold, ${silver} silver</dd></dl>
+            <div class="note">In a Storyline build, this goes to the LMS through SCORM. This sample only shows it.</div></div>
+          <div class="unlock"><div class="lk" aria-hidden="true">${q.passed ? LOCKO : LOCKC}</div>
+            <div><div class="n">${esc(D.debrief.next.n)} · ${q.passed ? 'Unlocked' : 'Locked'}</div><div class="t">${esc(D.debrief.next.title)}</div><div class="s">${q.passed ? esc(D.debrief.next.sub) : 'Opens when you pass the quick check.'}</div></div></div>
+        </div>
+        <div class="dline"><img src="${img('p_denise')}" alt=""><p><b>Denise</b>${esc(D.debrief.outro)}</p></div>
+        <div class="row end" style="margin-top:14px"><button class="btn ghost" type="button" id="dBack">Back</button><button class="btn ghost" type="button" id="dAgain">Play again</button><button class="btn" type="button" id="dAbout">About this sample ${ARROW}</button></div>`;
+      overlays.innerHTML = `<div class="overlay debrief"><div class="card" role="dialog" aria-labelledby="db"></div></div>`;
+      const card = overlays.querySelector('.card');
+      const page = (n) => {
+        card.innerHTML = n === 1 ? table : result;
+        if (n === 1) { $('#dNext').addEventListener('click', () => { page(2); clip('denise', D.debrief.outro); }); setTimeout(() => { const f = $('#dNext'); if (f) f.focus({ preventScroll: true }); }, 80); }
+        else {
+          $('#dBack').addEventListener('click', () => page(1));
+          $('#dAgain').addEventListener('click', () => { resetRun(); go(0); });
+          $('#dAbout').addEventListener('click', about);
+          setTimeout(() => { const f = $('#dAbout'); if (f) f.focus({ preventScroll: true }); }, 80);
+          if (q.passed) chime('find');
+        }
+      };
+      page(1);
+      live.textContent = 'Debrief. ' + D.debrief.intro;
+      clip('nar', D.debrief.intro);
+    },
+  };
+
+  function endFilm(t) {
+    if (!alive(t)) return;
+    filmMode(false); hideSay(); clearBubbles();
+    go(RUN.ch + 1);
+  }
+  skipBtn.addEventListener('click', () => {
+    if (!RUN.film || PAUSED) return;
+    token++; stopVoice(); clearBubbles(); hideSay();
+    stage.querySelectorAll('.scene-card').forEach((n) => n.remove());
+    endFilm(token);
+  });
+
+  function resetRun() { RUN.returnTo = null; RUN.log = {}; RUN.medals = {}; RUN.quiz = { attempts: 0, last: null, passed: false, best: 0 }; RUN.callMs = 0; RUN.reach = 0; paintMedals(); }
+
+  /* ---------- title, about ---------- */
+  let preloaded = false;
+  function preload() { if (preloaded) return; preloaded = true; Object.keys(D.alt).concat(['p_denise']).forEach((id) => { const i = new Image(); i.src = img(id); }); }
+  function home() {
+    preload(); token++; clearStage(); setTop(false); filmMode(false); ambience(null); onCall(false);
+    layers.forEach((i) => i.classList.remove('on')); cur = null; curId = null;
+    overlays.innerHTML = `
+      <div class="overlay title" role="dialog" aria-labelledby="t1">
+        <div class="montage" aria-hidden="true">${['f_kitchen', 'f_office', 'end_fridge'].map((id) => `<img src="${img(id)}" alt="">`).join('')}</div>
+        <div class="t-copy">
+          <div class="eyebrow">${esc(D.eyebrow)}</div>
+          <h1 id="t1">${esc(D.title)}</h1>
+          <p>${esc(D.pitch)}</p>
+          <div class="t-parts" aria-label="Four parts">${D.parts.map((p, i) => `<span><b>${i + 1}</b>${esc(p.name)}</span>`).join('')}</div>
+          <div class="row"><button class="btn big nudge" type="button" id="start">Start ${ARROW}</button><span class="meta">${esc(D.minutes)} · Sound on · Captions on</span></div>
+        </div>
+        <div class="disclaim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>${esc(D.disclaimer)}</div>
+      </div>`;
+    $('#start').addEventListener('click', () => { RUN.started = Date.now(); resetRun(); go(0); });
+    setTimeout(() => { const f = $('#start'); if (f) f.focus({ preventScroll: true }); }, 60);
+  }
+  function about() {
+    token++; clearStage(); stopVoice();
+    const A = D.about;
+    overlays.innerHTML = `<div class="overlay about"><div class="card" role="dialog" aria-labelledby="ab">
+      <div class="eyebrow">${esc(D.title)}</div><h2 id="ab">${esc(A.title)}</h2>
+      <ul>${A.points.map((p) => `<li>${CHECK}<span>${esc(p)}</span></li>`).join('')}</ul>
+      <div class="row end" style="margin-top:14px"><button class="btn ghost" type="button" id="aBack">Back to the debrief</button><button class="btn" type="button" id="aHome">Back to the start ${ARROW}</button></div>
+    </div></div>`;
+    $('#aBack').addEventListener('click', () => go(NCH - 1));
+    $('#aHome').addEventListener('click', home);
+    setTimeout(() => { const f = $('#aHome'); if (f) f.focus({ preventScroll: true }); }, 60);
+  }
+
+  /* ---------- pause / resume (player bar, menu) ---------- */
+  function pauseAll() {
+    PAUSED = true; if (speaking) speaking.pause(); if (amb) amb.pause();
+    stage.getAnimations({ subtree: true }).forEach((a) => { if (a.playState === 'running') { a.pause(); a.__held = true; } });
+    paintPlay();
+  }
+  function resumeAll() {
+    PAUSED = false; lastT = performance.now();
+    if (speaking) speaking.play().catch(() => {}); if (amb && RUN.sound) amb.play().catch(() => {});
+    stage.getAnimations({ subtree: true }).forEach((a) => { if (a.__held) { a.__held = false; a.play(); } });
+    paintPlay();
+  }
+  let menuMode = null, menuReturn = null, pausedByMenu = false;
+  function menu() {
+    if (menuMode) return closeMenu();
+    menuMode = 'pause'; menuReturn = document.activeElement;
+    pausedByMenu = !PAUSED; if (pausedByMenu) pauseAll();
+    menuLayer.innerHTML = `
+      <div class="overlay menu"><div class="card" role="dialog" aria-modal="true" aria-labelledby="m1">
+        <button class="x" type="button" id="mClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <div class="eyebrow">Paused</div><h2 id="m1" style="margin-top:8px">Take a break, or jump to any part</h2>
+        <div class="chs">${CH.map((c, i) => {
+          const part = D.parts.find((p) => p.k === c.part).name, isHere = i === RUN.ch, done = i < RUN.reach;
+          return `<button class="chb${isHere ? ' here' : ''}${done ? ' done' : ''}" type="button" data-i="${i}"><span class="n">${esc(part)}</span><span class="t">${esc(c.name)}</span><span class="s">${isHere ? 'You’re here' : done ? 'Seen' : 'Open in this sample'}</span></button>`;
+        }).join('')}</div>
+        <p class="note">Every part is open in this sample so you can look around. In a real course, the parts open in order, and the next video opens only after a pass.</p>
+        <div class="row end">
+          <button class="btn ghost" type="button" id="mHome">Back to the start</button>
+          <button class="btn" type="button" id="mResume">Resume ${ARROW}</button>
+        </div>
+      </div></div>`;
+    $('#mClose').addEventListener('click', closeMenu);
+    $('#mResume').addEventListener('click', closeMenu);
+    $('#mHome').addEventListener('click', () => { shutMenu(true); home(); });
+    menuLayer.querySelectorAll('.chb').forEach((b) => b.addEventListener('click', () => { shutMenu(true); RUN.returnTo = null; go(+b.dataset.i); }));
+    setTimeout(() => { const f = $('#mResume'); if (f) f.focus({ preventScroll: true }); }, 60);
+  }
+  function shutMenu(leaving) { menuMode = null; menuLayer.innerHTML = ''; if (pausedByMenu || (leaving && PAUSED)) resumeAll(); pausedByMenu = false; }
+  function closeMenu() { const back = menuReturn; shutMenu(); if (back && back.isConnected) back.focus({ preventScroll: true }); }
+  $('#menuBtn').addEventListener('click', menu);
+
+  /* ---------- the player bar ---------- */
+  const cPlay = $('#cPlay'), cSeek = $('#cSeek'), cCC = $('#cCC'), cMute = $('#cMute'), cVol = $('#cVol'), pausedPill = $('#paused');
+  function paintPlay() {
+    cPlay.classList.toggle('paused', PAUSED);
+    cPlay.setAttribute('aria-label', PAUSED ? 'Play' : 'Pause');
+    pausedPill.classList.toggle('on', PAUSED && !menuMode);
+  }
+  cPlay.addEventListener('click', () => { if (menuMode) return; PAUSED ? resumeAll() : pauseAll(); });
+  pausedPill.addEventListener('click', () => { if (PAUSED && !menuMode) resumeAll(); });
+  $('#cReplay').addEventListener('click', () => { if (PAUSED) resumeAll(); go(RUN.ch); });
+  $('#cSkip').addEventListener('click', () => { if (!PAUSED) stopVoice(); });
+  function paintSeek() {
+    const k = RUN.ch, p = (k + 0.5) / NCH, r = (RUN.reach + 1) / NCH;
+    cSeek.style.setProperty('--p', p); cSeek.style.setProperty('--r', r);
+    cSeek.querySelector('.ticks').innerHTML = CH.map((c, i) => `<i style="left:${(i / NCH) * 100}%"></i>`).join('');
+    cSeek.setAttribute('aria-valuemax', NCH); cSeek.setAttribute('aria-valuenow', k + 1);
+    cSeek.setAttribute('aria-valuetext', `Part ${k + 1} of ${NCH}: ${CH[k].name}`);
+    $('#cWhere').textContent = CH[k].name;
+  }
+  (() => { // click or drag the bar to go back to any part you've reached
+    let dragging = false;
+    const at = (x) => { const r = cSeek.getBoundingClientRect(); return Math.max(0, Math.min(NCH - 1, Math.floor(((x - r.left) / r.width) * NCH))); };
+    const tip = cSeek.querySelector('.seek-tip');
+    const showTip = (k) => { tip.textContent = k <= RUN.reach ? CH[k].name : 'Not reached yet (use the menu)'; tip.style.left = ((k + 0.5) / NCH) * 100 + '%'; tip.classList.add('on'); };
+    const jump = (k) => { if (k <= RUN.reach && k !== RUN.ch) { if (PAUSED) resumeAll(); RUN.returnTo = null; go(k); } };
+    cSeek.addEventListener('pointerdown', (e) => { if (overlays.querySelector('.title')) return; dragging = true; cSeek.classList.add('drag'); showTip(at(e.clientX)); });
+    cSeek.addEventListener('pointermove', (e) => showTip(at(e.clientX)));
+    cSeek.addEventListener('pointerleave', () => { if (!dragging) tip.classList.remove('on'); });
+    addEventListener('pointerup', (e) => { if (!dragging) return; dragging = false; cSeek.classList.remove('drag'); tip.classList.remove('on'); jump(Math.min(at(e.clientX), RUN.reach)); });
+    cSeek.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); jump(Math.max(0, RUN.ch - 1)); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); jump(Math.min(RUN.reach, RUN.ch + 1)); }
+    });
+  })();
+  function paintCC() { cCC.setAttribute('aria-pressed', String(RUN.cc)); cCC.setAttribute('aria-label', RUN.cc ? 'Captions on. Press to turn off.' : 'Captions off. Press to turn on.'); }
+  cCC.addEventListener('click', () => { RUN.cc = !RUN.cc; paintCC(); if (!RUN.cc) { if (!sayBox.classList.contains('ask')) hideSay(); clearBubbles(); } });
+  const SND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+  const SND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
+  function paintSnd() { const on = RUN.sound && RUN.vol > 0; cMute.innerHTML = on ? SND_ON : SND_OFF; cMute.setAttribute('aria-label', on ? 'Mute' : 'Unmute'); cMute.setAttribute('aria-pressed', String(!on)); }
+  function applyVol() { if (speaking) speaking.volume = RUN.vol; duck(!!speaking); paintSnd(); }
+  cMute.addEventListener('click', () => {
+    RUN.sound = !RUN.sound; if (RUN.sound && RUN.vol === 0) { RUN.vol = 0.8; cVol.value = 80; }
+    if (!RUN.sound) { stopVoice(); if (amb) amb.pause(); } else if (!PAUSED && amb) amb.play().catch(() => {});
+    applyVol();
+  });
+  cVol.addEventListener('input', () => { RUN.vol = cVol.value / 100; if (RUN.vol > 0 && !RUN.sound) { RUN.sound = true; if (amb && !PAUSED) amb.play().catch(() => {}); } applyVol(); });
+  if (/[?&]mute=1/.test(location.search)) RUN.sound = false; // QA only
+  paintSnd(); paintCC(); paintPlay();
+  const rot = $('#rotateOk'); if (rot) rot.addEventListener('click', () => $('#rotate').remove());
+
+  /* keyboard: Esc menu or skip, Space/K play-pause, 1 to 3 pick a choice */
+  addEventListener('keydown', (e) => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement === cSeek;
+    if (e.key === 'Escape') { e.preventDefault(); if (menuMode) closeMenu(); else if (RUN.film) skipBtn.click(); else if ($('#top').style.visibility !== 'hidden') menu(); return; }
+    if (menuMode || typing) return;
+    if ((e.key === ' ' || e.key === 'k' || e.key === 'K') && (document.activeElement === document.body || document.activeElement === stage)) { e.preventDefault(); cPlay.click(); return; }
+    if (PAUSED) return;
+    if (/^[1-3]$/.test(e.key) && dock.classList.contains('on')) {
+      const c = dock.querySelectorAll('.card-btn')[+e.key - 1]; if (c && !c.disabled) { e.preventDefault(); c.focus(); c.click(); }
+    }
+  });
+
+  /* QA helpers: ?ch=3 jumps straight to a part (0 = the film) */
+  const q = new URLSearchParams(location.search);
+  window.__chwGo = go;
+  if (q.has('ch')) { RUN.started = Date.now(); const i = +q.get('ch'); RUN.reach = i; go(i); }
+  else home();
+})();
+
+</script>
+</body>
+</html>
